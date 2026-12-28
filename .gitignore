@@ -7,6 +7,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/README.zh-CN.md
 !/LICENSE
 !/AGENTS.md
 !/opencode.example.jsonc

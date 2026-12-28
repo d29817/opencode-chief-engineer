@@ -16,6 +16,7 @@ export const RELEASE_MANIFEST = Object.freeze([
   "AGENTS.md",
   "LICENSE",
   "README.md",
+  "README.zh-CN.md",
   "opencode.example.jsonc",
   "agents/red-team.md",
   "commands/arch.md",
