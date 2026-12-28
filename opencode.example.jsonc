@@ -1,33 +1,27 @@
 {
-  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.0 — Public Preview)
+  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.1 — Public Preview)
   //
   // IMPORTANT:
-  // 1. This file is an INACTIVE reference template. Copy or carefully merge it into your
-  //    global OpenCode configuration (%USERPROFILE%\.config\opencode\opencode.jsonc on Windows,
-  //    or ~/.config/opencode/opencode.jsonc) after backing up any existing settings.
-  // 2. No Provider, API key, or default model is pinned here. Connect and choose your own
-  //    supported models through your normal OpenCode setup. Never store secrets in committed files.
-  // 3. OpenCode V2 evaluates permission rules in array order: LATER matching rules override
-  //    earlier rules. Keep broad defaults first and restrictive ask/deny rules after allowances.
-  // 4. Tool permissions are helpful guardrails, NOT an operating-system sandbox. Read-path
-  //    denies alone do not isolate grep, glob, or shell execution, and shell wildcard patterns
-  //    do not parse full shell syntax.
+  // 1. This file is an INACTIVE reference template for OpenCode V2 (e.g., opencode2).
+  //    OpenCode 1.x uses a different schema and will reject this template on startup.
+  //    Copy or merge it into your global OpenCode config (%USERPROFILE%\.config\opencode\opencode.jsonc
+  //    on Windows, or ~/.config/opencode/opencode.jsonc) after backing up any files you will modify.
+  // 2. No Provider, API key, or default model is pinned here. Connect and select your own models
+  //    through your normal OpenCode setup. Never store secrets in committed files.
+  // 3. Layered evaluation & last-match-wins: OpenCode V2 evaluates global `permissions` in array order
+  //    and then layers per-agent `agents.<name>.permissions` on top. Later matching rules override
+  //    earlier ones — preserve intentional exceptions (e.g., `.env.example` allows after `.env` denies,
+  //    and `shell` `*>*` ask after narrow read-only `shell` allows) instead of sorting by effect.
+  // 4. Windows-first guardrails, NOT an OS sandbox: Tool permissions reduce accident risk but do not
+  //    replace an OS sandbox, VM, or container. `read` denies alone do not isolate `grep`, `glob`,
+  //    `patch`, or arbitrary `shell` invocations, and shell wildcards do not parse full shell syntax.
   "$schema": "https://opencode.ai/config.json",
 
   // Prevent accidental external sharing of engineering conversations by default.
   "share": "disabled",
 
-  // Disable experimental remote server pairing by default.
-  "policies": [
-    {
-      "action": "experimental.server.pair",
-      "resource": "*",
-      "effect": "deny"
-    }
-  ],
-
   "permissions": [
-    // Baseline read/search access inside the active project workspace.
+    // Baseline read/search access inside the active project workspace (V2 uses `read` for directory listing).
     {
       "action": "read",
       "resource": "*",
@@ -43,14 +37,18 @@
       "resource": "*",
       "effect": "allow"
     },
+
+    // Prompt before outbound web fetches to guard against silent data exfiltration after local reads.
     {
-      "action": "list",
+      "action": "webfetch",
       "resource": "*",
-      "effect": "allow"
+      "effect": "ask"
     },
 
-    // Prompt before accessing directories outside the active project workspace,
-    // and explicitly block known sensitive external locations and secret filenames.
+    // Prompt before accessing directories outside the active project workspace, and deny known
+    // sensitive external directories. Note: `external_directory` matches parent directory paths
+    // (such as "<dir>/*"), so standalone filename rules do not match here; file-level secret
+    // blocking is enforced in the `read` and `edit` sections below.
     {
       "action": "external_directory",
       "resource": "*",
@@ -64,6 +62,16 @@
     {
       "action": "external_directory",
       "resource": "*.ssh*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.aws*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.kube*",
       "effect": "deny"
     },
     {
@@ -83,84 +91,60 @@
     },
     {
       "action": "external_directory",
-      "resource": "*.env",
+      "resource": "*Google/Chrome/*",
       "effect": "deny"
     },
     {
       "action": "external_directory",
-      "resource": "*.env.*",
+      "resource": "*google-chrome*",
       "effect": "deny"
     },
     {
       "action": "external_directory",
-      "resource": "*.pem",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*.key",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*id_rsa*",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*id_ed25519*",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*.kdbx",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*credentials*",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*auth.json",
-      "effect": "deny"
-    },
-    {
-      "action": "external_directory",
-      "resource": "*service.json",
+      "resource": "*mozilla/firefox*",
       "effect": "deny"
     },
 
-    // Conservative shell baseline for first-time users: ask before running commands
-    // (including interpreters, package managers, build scripts, and mutating commands).
+    // Conservative shell baseline: ask before running commands (interpreters, package managers,
+    // build scripts, and mutating commands).
     {
       "action": "shell",
       "resource": "*",
       "effect": "ask"
     },
 
-    // Narrow read-only inspection helpers allowed prior to explicit high-impact ask/deny rules.
-    // Exact no-arg forms are used for git diff/log/branch so parameterized flags (e.g., branch -D/-m
-    // or diff/log --output=...) fall back to the conservative shell "*" -> "ask" baseline.
+    // Narrow read-only shell allowlist. Exact/space-separated forms avoid prefix-gluing bugs
+    // (such as `dir*` matching `direnv exec ...`), and PowerShell `Get-ChildItem*` is intentionally
+    // excluded because `Get-ChildItem Env:` prints all environment variables without confirmation.
+    // Exact no-arg forms are kept for git diff/log/branch so parameterized flags fall back to `ask`.
     {
       "action": "shell",
-      "resource": "ls*",
+      "resource": "ls",
       "effect": "allow"
     },
     {
       "action": "shell",
-      "resource": "dir*",
+      "resource": "ls *",
       "effect": "allow"
     },
     {
       "action": "shell",
-      "resource": "Get-ChildItem*",
+      "resource": "dir",
       "effect": "allow"
     },
     {
       "action": "shell",
-      "resource": "git status*",
+      "resource": "dir *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git status",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git status *",
       "effect": "allow"
     },
     {
@@ -179,6 +163,14 @@
       "effect": "allow"
     },
 
+    // MUST immediately follow read-only shell allows: require confirmation whenever output
+    // redirection (`>`) is present (e.g., `ls > .env` or `git status > src/main.py`).
+    {
+      "action": "shell",
+      "resource": "*>*",
+      "effect": "ask"
+    },
+
     // Explicit confirmation for interpreters, package installation, project scripts,
     // remote/network operations, recursive deletion, privilege elevation, and registry edits.
     {
@@ -194,6 +186,26 @@
     {
       "action": "shell",
       "resource": "node *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm i",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm i *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm ci",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm ci *",
       "effect": "ask"
     },
     {
@@ -337,7 +349,9 @@
       "effect": "ask"
     },
 
-    // Hard deny for catastrophic disk formatting and root/system-drive destruction.
+    // Hard deny for catastrophic disk formatting and root/home/system-drive deletion.
+    // Narrowed to root/home targets so deleting ordinary project subdirectories (e.g., `/tmp/build`
+    // or `C:\Projects\app\dist`) falls through to `ask` instead of false-positive hard denies.
     // Placed after all shell allow/ask rules so later rules never reopen them.
     {
       "action": "shell",
@@ -356,36 +370,126 @@
     },
     {
       "action": "shell",
-      "resource": "rm -rf /*",
+      "resource": "rm -rf /?",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "rm -rf ~*",
+      "resource": "rm -rf / *",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "*Remove-Item*C:\\*",
+      "resource": "rm -rf ~",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "*rd /s /q C:\\*",
+      "resource": "rm -rf ~/",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "*rmdir /s /q C:\\*",
+      "resource": "rm -rf ~/?",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "*del /f /s /q C:\\*",
+      "resource": "rm -rf ~ *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf ~/ *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*Remove-Item* C:\\",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*Remove-Item* C:\\ *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*Remove-Item* C:\\?",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rd /s /q C:\\",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rd /s /q C:\\ *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rd /s /q C:\\?",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rmdir /s /q C:\\",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rmdir /s /q C:\\ *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rmdir /s /q C:\\?",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*del /f /s /q C:\\",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*del /f /s /q C:\\ *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*del /f /s /q C:\\?",
       "effect": "deny"
     },
 
-    // Sensitive file read protections (allowing only secret-free *.env.example templates).
+    // Ambiguous credential-like filenames: prompt (`ask`) rather than hard-deny so ordinary source
+    // files like `oauth.json`, `microservice.json`, or `credentials.ts` are not blocked outright.
+    // Explicit OpenCode credential paths and key stores below still override these with `deny`.
+    {
+      "action": "read",
+      "resource": "*auth.json",
+      "effect": "ask"
+    },
+    {
+      "action": "read",
+      "resource": "*service.json",
+      "effect": "ask"
+    },
+    {
+      "action": "read",
+      "resource": "*credentials*",
+      "effect": "ask"
+    },
+    {
+      "action": "read",
+      "resource": "**/*credentials*",
+      "effect": "ask"
+    },
+
+    // Sensitive file read protections (Windows-first plus common macOS/Linux browser & key paths;
+    // allowing only secret-free `.env.example` templates at root and in subdirectories).
     {
       "action": "read",
       "resource": ".env",
@@ -433,6 +537,16 @@
     },
     {
       "action": "read",
+      "resource": "**/.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "**/*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
       "resource": "*.pem",
       "effect": "deny"
     },
@@ -453,12 +567,12 @@
     },
     {
       "action": "read",
-      "resource": "*.kdbx",
+      "resource": "*id_ecdsa*",
       "effect": "deny"
     },
     {
       "action": "read",
-      "resource": "*credentials*",
+      "resource": "*.kdbx",
       "effect": "deny"
     },
     {
@@ -493,6 +607,41 @@
     },
     {
       "action": "read",
+      "resource": "~/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.kube/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.npmrc",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.netrc",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.config/opencode/auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.config/opencode/service.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.local/share/opencode/auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
       "resource": "**/*.pem",
       "effect": "deny"
     },
@@ -513,12 +662,12 @@
     },
     {
       "action": "read",
-      "resource": "**/*.kdbx",
+      "resource": "**/*id_ecdsa*",
       "effect": "deny"
     },
     {
       "action": "read",
-      "resource": "**/*credentials*",
+      "resource": "**/*.kdbx",
       "effect": "deny"
     },
     {
@@ -538,16 +687,43 @@
     },
     {
       "action": "read",
-      "resource": "*auth.json",
+      "resource": "*Google/Chrome/*",
       "effect": "deny"
     },
     {
       "action": "read",
-      "resource": "*service.json",
+      "resource": "*google-chrome*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*mozilla/firefox*",
       "effect": "deny"
     },
 
-    // Sensitive file edit protections.
+    // Ambiguous credential-like filenames on edit: prompt (`ask`) before explicit path denies below.
+    {
+      "action": "edit",
+      "resource": "*auth.json",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "*service.json",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "*credentials*",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*credentials*",
+      "effect": "ask"
+    },
+
+    // Sensitive file edit protections (allowing secret-free `.env.example` templates).
     {
       "action": "edit",
       "resource": ".env",
@@ -590,6 +766,21 @@
     },
     {
       "action": "edit",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
       "resource": "*.pem",
       "effect": "deny"
     },
@@ -610,12 +801,12 @@
     },
     {
       "action": "edit",
-      "resource": "*.kdbx",
+      "resource": "*id_ecdsa*",
       "effect": "deny"
     },
     {
       "action": "edit",
-      "resource": "*credentials*",
+      "resource": "*.kdbx",
       "effect": "deny"
     },
     {
@@ -650,6 +841,41 @@
     },
     {
       "action": "edit",
+      "resource": "~/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.kube/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.npmrc",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.netrc",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.config/opencode/auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.config/opencode/service.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.local/share/opencode/auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
       "resource": "**/*.pem",
       "effect": "deny"
     },
@@ -670,12 +896,12 @@
     },
     {
       "action": "edit",
-      "resource": "**/*.kdbx",
+      "resource": "**/*id_ecdsa*",
       "effect": "deny"
     },
     {
       "action": "edit",
-      "resource": "**/*credentials*",
+      "resource": "**/*.kdbx",
       "effect": "deny"
     },
     {
@@ -695,19 +921,25 @@
     },
     {
       "action": "edit",
-      "resource": "*auth.json",
+      "resource": "*Google/Chrome/*",
       "effect": "deny"
     },
     {
       "action": "edit",
-      "resource": "*service.json",
+      "resource": "*google-chrome*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*mozilla/firefox*",
       "effect": "deny"
     }
   ],
 
   "agents": {
     // Plan reads workspace evidence and maintains external project memory in ~/.opencode/plan/
-    // only upon explicit user request or /save-progress. Built-in Plan workspace-edit limits remain intact.
+    // (including nested archive/<slug>/ folders) only upon explicit user request or /save-progress.
+    // Explicit edit:*:deny prevents a pre-existing global edit allow from letting Plan mutate code.
     "plan": {
       "permissions": [
         {
@@ -717,12 +949,28 @@
         },
         {
           "action": "external_directory",
+          "resource": "~/.opencode/plan/**",
+          "effect": "allow"
+        },
+        // Sensitive external directory denies (file-level secret blocking is handled by read/edit).
+        {
+          "action": "external_directory",
           "resource": "*.secrets*",
           "effect": "deny"
         },
         {
           "action": "external_directory",
           "resource": "*.ssh*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.aws*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.kube*",
           "effect": "deny"
         },
         {
@@ -742,53 +990,34 @@
         },
         {
           "action": "external_directory",
-          "resource": "*.env",
+          "resource": "*Google/Chrome/*",
           "effect": "deny"
         },
         {
           "action": "external_directory",
-          "resource": "*.env.*",
+          "resource": "*google-chrome*",
           "effect": "deny"
         },
         {
           "action": "external_directory",
-          "resource": "*.pem",
+          "resource": "*mozilla/firefox*",
+          "effect": "deny"
+        },
+        // Explicit workspace edit lock: allow Plan to edit ONLY external project memory files.
+        {
+          "action": "edit",
+          "resource": "*",
           "effect": "deny"
         },
         {
-          "action": "external_directory",
-          "resource": "*.key",
-          "effect": "deny"
+          "action": "edit",
+          "resource": "~/.opencode/plan/*",
+          "effect": "allow"
         },
         {
-          "action": "external_directory",
-          "resource": "*id_rsa*",
-          "effect": "deny"
-        },
-        {
-          "action": "external_directory",
-          "resource": "*id_ed25519*",
-          "effect": "deny"
-        },
-        {
-          "action": "external_directory",
-          "resource": "*.kdbx",
-          "effect": "deny"
-        },
-        {
-          "action": "external_directory",
-          "resource": "*credentials*",
-          "effect": "deny"
-        },
-        {
-          "action": "external_directory",
-          "resource": "*auth.json",
-          "effect": "deny"
-        },
-        {
-          "action": "external_directory",
-          "resource": "*service.json",
-          "effect": "deny"
+          "action": "edit",
+          "resource": "~/.opencode/plan/**",
+          "effect": "allow"
         },
         {
           "action": "shell",
@@ -804,6 +1033,26 @@
           "action": "shell",
           "resource": "node *",
           "effect": "ask"
+        },
+        {
+          "action": "shell",
+          "resource": "npm i",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "npm i *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "npm ci",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "npm ci *",
+          "effect": "deny"
         },
         {
           "action": "shell",
@@ -875,6 +1124,16 @@
         },
         {
           "action": "read",
+          "resource": ".env",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": ".env.*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
           "resource": "*.env",
           "effect": "deny"
         },
@@ -910,6 +1169,16 @@
         },
         {
           "action": "read",
+          "resource": "**/.env.example",
+          "effect": "allow"
+        },
+        {
+          "action": "read",
+          "resource": "**/*.env.example",
+          "effect": "allow"
+        },
+        {
+          "action": "read",
           "resource": "*.pem",
           "effect": "deny"
         },
@@ -926,6 +1195,11 @@
         {
           "action": "read",
           "resource": "*id_ed25519*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*id_ecdsa*",
           "effect": "deny"
         },
         {
@@ -970,6 +1244,41 @@
         },
         {
           "action": "read",
+          "resource": "~/.aws/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.kube/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.npmrc",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.netrc",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.config/opencode/auth.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.config/opencode/service.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.local/share/opencode/auth.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
           "resource": "**/*.pem",
           "effect": "deny"
         },
@@ -986,6 +1295,11 @@
         {
           "action": "read",
           "resource": "**/*id_ed25519*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*id_ecdsa*",
           "effect": "deny"
         },
         {
@@ -1011,6 +1325,21 @@
         {
           "action": "read",
           "resource": "*Firefox*Profiles*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*Google/Chrome/*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*google-chrome*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*mozilla/firefox*",
           "effect": "deny"
         },
         {

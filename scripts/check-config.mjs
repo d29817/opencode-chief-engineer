@@ -49,11 +49,56 @@ const SYNTHETIC_IGNORED_PATHS = Object.freeze([
 const ALLOWED_PUBLIC_URLS = new Set([
   "https://opencode.ai/config.json",
   "https://opensource.org/license/mit",
+  "https://github.com/d29817/opencode-chief-engineer",
+  "https://github.com/d29817/opencode-chief-engineer/issues",
+  "https://github.com/d29817/opencode-chief-engineer/releases",
 ]);
+
+const ALLOWED_GLOBAL_SHELL_ALLOWS = new Set([
+  "ls",
+  "ls *",
+  "dir",
+  "dir *",
+  "git status",
+  "git status *",
+  "git diff",
+  "git log",
+  "git branch",
+]);
+
+const ALLOWED_ENV_EXAMPLES = new Set([
+  "*.env.example",
+  "**/.env.example",
+  "**/*.env.example",
+]);
+
+const OS_JUNK_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 
 const assert = (cond, msg) => {
   if (!cond) throw new Error(msg);
 };
+
+function isInsideRoot(realRoot, targetPath) {
+  const rel = path.relative(realRoot, targetPath);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function unquoteYamlScalar(raw) {
+  const s = raw.trim();
+  if (s.length >= 2 && ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))) {
+    return s.slice(1, -1);
+  }
+  return s;
+}
+
+function assertNonEmptyQuotedDescription(raw, label) {
+  assert(typeof raw === "string", `${label}: missing description`);
+  const trimmed = raw.trim();
+  const isDouble = /^"[^"\r\n]*"$/.test(trimmed);
+  const isSingle = /^'[^'\r\n]*'$/.test(trimmed);
+  assert(isDouble || isSingle, `${label}: description must be a single-line quoted string`);
+  assert(unquoteYamlScalar(trimmed).trim().length > 0, `${label}: description must not be empty or whitespace-only`);
+}
 
 export function extractFrontmatter(src) {
   if (typeof src !== "string") return null;
@@ -61,6 +106,15 @@ export function extractFrontmatter(src) {
   if (norm.includes("\r")) return null;
   const m = norm.match(/^---\n([\s\S]*?)\n---\n/);
   return m && m[1].trim() ? m[1] : null;
+}
+
+export function extractBody(src) {
+  if (typeof src !== "string") return null;
+  const norm = src.replace(/\r\n/g, "\n");
+  if (norm.includes("\r")) return null;
+  const m = norm.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!m || !m[1].trim()) return null;
+  return m[2];
 }
 
 export function assertCommandFrontmatter(file, fm) {
@@ -78,7 +132,7 @@ export function assertCommandFrontmatter(file, fm) {
     seen.size === 3 && seen.has("description") && seen.has("agent") && seen.has("subagent"),
     `${file}: unexpected or missing frontmatter keys`
   );
-  assert(/^"[^"\r\n]+"$/.test(seen.get("description")), `${file}: description must be a non-empty quoted string`);
+  assertNonEmptyQuotedDescription(seen.get("description"), file);
   assert(seen.get("agent") === "plan", `${file}: agent must be 'plan'`);
   assert(seen.get("subagent") === "false", `${file}: subagent must be false`);
 }
@@ -108,10 +162,9 @@ export function parseRedTeamFrontmatter(fm) {
         const mRes = (lines[i + 1] || "").match(/^\s{4}resource:\s*(.+)$/);
         const mEff = (lines[i + 2] || "").match(/^\s{4}effect:\s*(allow|ask|deny)$/);
         assert(mRes !== null && mEff !== null, "agents/red-team.md: incomplete permission rule");
-        const unquote = v => v.trim().replace(/^"(.*)"$/, "$1");
         rules.push({
-          action: unquote(mAct[1]),
-          resource: unquote(mRes[1]),
+          action: unquoteYamlScalar(mAct[1]),
+          resource: unquoteYamlScalar(mRes[1]),
           effect: mEff[1],
         });
         i += 3;
@@ -126,10 +179,10 @@ export function parseRedTeamFrontmatter(fm) {
     i++;
   }
   assert(!topKeys.has("model"), "agents/red-team.md: model pinning is not allowed");
+  assert(topKeys.size === 4, "agents/red-team.md: unexpected or missing frontmatter keys");
+  assertNonEmptyQuotedDescription(topKeys.get("description"), "agents/red-team.md");
   assert(
-    topKeys.size === 4 &&
-      /^"[^"\r\n]+"$/.test(topKeys.get("description") || "") &&
-      topKeys.get("mode") === "subagent" &&
+    topKeys.get("mode") === "subagent" &&
       topKeys.get("steps") === "15" &&
       Array.isArray(topKeys.get("permissions")),
     "agents/red-team.md: frontmatter metadata invalid"
@@ -137,9 +190,15 @@ export function parseRedTeamFrontmatter(fm) {
   return topKeys.get("permissions");
 }
 
+function assertNoWildcardActionNonDeny(rules, label) {
+  const bad = rules.find(r => r.action === "*" && r.effect !== "deny");
+  assert(!bad, `${label}: non-deny wildcard action rule forbidden (*:${bad?.resource}:${bad?.effect})`);
+}
+
 export function assertRedTeamFrontmatter(fm) {
   const rules = parseRedTeamFrontmatter(fm);
   assert(rules.length > 0, "agents/red-team.md: empty permissions list");
+  assertNoWildcardActionNonDeny(rules, "agents/red-team.md");
   assert(
     rules[0].action === "*" && rules[0].resource === "*" && rules[0].effect === "deny",
     "agents/red-team.md: first rule must be deny-all (*:*:deny)"
@@ -158,12 +217,34 @@ export function assertRedTeamFrontmatter(fm) {
   for (let i = firstReadDeny; i < rules.length; i++) {
     if (rules[i].effect !== "deny") {
       assert(
-        rules[i].action === "read" && rules[i].resource === "*.env.example" && rules[i].effect === "allow",
+        rules[i].action === "read" && ALLOWED_ENV_EXAMPLES.has(rules[i].resource) && rules[i].effect === "allow",
         `agents/red-team.md: unexpected reopening rule (${rules[i].action}:${rules[i].resource}:${rules[i].effect})`
       );
     }
   }
-  for (const pat of ["*.env", "*.pem", "*.key", "*id_rsa*", "*auth.json", "*service.json"]) {
+  const requiredEnvDenies = [".env", ".env.*", "*.env", "*.env.*", "**/.env", "**/.env.*"];
+  let lastEnvDenyIdx = -1;
+  for (const pat of requiredEnvDenies) {
+    const idx = rules.findIndex(r => r.action === "read" && r.resource === pat && r.effect === "deny");
+    assert(idx !== -1, `agents/red-team.md: missing sensitive read deny '${pat}'`);
+    if (idx > lastEnvDenyIdx) lastEnvDenyIdx = idx;
+  }
+  for (const ex of ALLOWED_ENV_EXAMPLES) {
+    const idx = rules.findIndex(r => r.action === "read" && r.resource === ex && r.effect === "allow");
+    assert(idx > lastEnvDenyIdx, `agents/red-team.md: missing '${ex}' allow after .env denies`);
+  }
+  for (const pat of [
+    "*.pem",
+    "*.key",
+    "*id_rsa*",
+    "*id_ed25519*",
+    "*id_ecdsa*",
+    "~/.config/opencode/auth.json",
+    "~/.config/opencode/service.json",
+    "~/.local/share/opencode/auth.json",
+    "*auth.json",
+    "*service.json",
+  ]) {
     assert(
       rules.some(r => r.action === "read" && r.resource === pat && r.effect === "deny"),
       `agents/red-team.md: missing sensitive read deny '${pat}'`
@@ -172,8 +253,9 @@ export function assertRedTeamFrontmatter(fm) {
   return rules;
 }
 
-export function parseJsonc(src) {
-  assert(typeof src === "string", "JSONC input must be a string");
+export function parseJsonc(rawSrc) {
+  assert(typeof rawSrc === "string", "JSONC input must be a string");
+  const src = rawSrc.startsWith("\uFEFF") ? rawSrc.slice(1) : rawSrc;
   let s = "", i = 0, inStr = false, esc = false;
   while (i < src.length) {
     const c = src[i], n = src[i + 1];
@@ -192,6 +274,7 @@ export function parseJsonc(src) {
       while (i < src.length && src[i] !== "\n") i++;
     } else if (c === "/" && n === "*") {
       i += 2;
+      s += " ";
       while (i + 1 < src.length && !(src[i] === "*" && src[i + 1] === "/")) {
         if (src[i] === "\n") s += "\n";
         i++;
@@ -224,7 +307,14 @@ export function parseJsonc(src) {
     if (c === ",") {
       let j = i + 1;
       while (j < s.length && /\s/.test(s[j])) j++;
-      if (s[j] === "}" || s[j] === "]") continue;
+      if (s[j] === "}" || s[j] === "]") {
+        let p = out.length - 1;
+        while (p >= 0 && /\s/.test(out[p])) p--;
+        const prev = p >= 0 ? out[p] : "";
+        if (prev && prev !== "[" && prev !== "{" && prev !== ",") {
+          continue;
+        }
+      }
     }
     out += c;
   }
@@ -238,10 +328,7 @@ function collectRegularInventory(rootDir, realRoot) {
     const stDir = fs.lstatSync(absDir);
     assert(!stDir.isSymbolicLink() && stDir.isDirectory(), `Invalid or symlinked directory: ${relDir || "."}`);
     const resolvedDir = fs.realpathSync(absDir);
-    assert(
-      resolvedDir === realRoot || resolvedDir.startsWith(realRoot + path.sep),
-      `Directory escapes distribution root: ${relDir || "."}`
-    );
+    assert(isInsideRoot(realRoot, resolvedDir), `Directory escapes distribution root: ${relDir || "."}`);
     for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
       if (!relDir && entry.name === ".git") continue;
       const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
@@ -249,7 +336,7 @@ function collectRegularInventory(rootDir, realRoot) {
       const st = fs.lstatSync(absPath);
       assert(!st.isSymbolicLink(), `Symlink or reparse point rejected in release tree: ${relPath}`);
       const resolved = fs.realpathSync(absPath);
-      assert(resolved.startsWith(realRoot + path.sep), `Path escapes distribution root: ${relPath}`);
+      assert(isInsideRoot(realRoot, resolved), `Path escapes distribution root: ${relPath}`);
       if (st.isDirectory()) {
         walk(relPath);
       } else if (st.isFile()) {
@@ -284,7 +371,14 @@ function assertValidPermissionRuleArray(arr, label) {
 export function runValidation(root = defaultRoot, logger = console, overrides = null) {
   let failed = false;
   const hasOverride = rel => Boolean(overrides && Object.prototype.hasOwnProperty.call(overrides, rel));
-  const readUtf8 = rel => (hasOverride(rel) ? String(overrides[rel]) : fs.readFileSync(path.join(root, rel), "utf8"));
+  const readRawBuffer = rel => {
+    if (hasOverride(rel)) {
+      const val = overrides[rel];
+      return Buffer.isBuffer(val) || val instanceof Uint8Array ? Buffer.from(val) : Buffer.from(String(val), "utf8");
+    }
+    return fs.readFileSync(path.join(root, rel));
+  };
+  const readUtf8 = rel => (hasOverride(rel) ? readRawBuffer(rel).toString("utf8") : fs.readFileSync(path.join(root, rel), "utf8"));
   const expectedSorted = [...RELEASE_MANIFEST].sort();
 
   function check(name, fn) {
@@ -318,12 +412,17 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       assert(fs.existsSync(abs), `Missing required release file: ${rel}`);
       const st = fs.lstatSync(abs);
       assert(!st.isSymbolicLink() && st.isFile(), `Release entry must be a regular non-symlink file: ${rel}`);
-      assert(fs.realpathSync(abs).startsWith(realRoot + path.sep), `Release file escapes root: ${rel}`);
+      assert(isInsideRoot(realRoot, fs.realpathSync(abs)), `Release file escapes root: ${rel}`);
     }
 
     diskInventory = collectRegularInventory(root, realRoot);
     for (const f of diskInventory) {
-      assert(RELEASE_MANIFEST.includes(f), `Unexpected file in release directory: ${f}`);
+      if (!RELEASE_MANIFEST.includes(f)) {
+        const hint = OS_JUNK_FILES.has(path.basename(f))
+          ? " (OS metadata file detected; validate in a freshly extracted folder or remove OS-generated hidden files)"
+          : "";
+        throw new Error(`Unexpected file in release directory: ${f}${hint}`);
+      }
     }
     assert(
       JSON.stringify(diskInventory) === JSON.stringify(expectedSorted),
@@ -336,6 +435,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     assert(cfg.share === "disabled", "Expected share: 'disabled' privacy default");
 
     const forbiddenTopKeys = [
+      "policies",
       "providers",
       "provider",
       "model",
@@ -352,19 +452,12 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "agent",
     ];
     for (const k of forbiddenTopKeys) {
-      assert(!(k in cfg), `Disallowed personal or legacy V1 key in opencode.example.jsonc: '${k}'`);
+      assert(!(k in cfg), `Disallowed, dropped, or legacy V1 key in opencode.example.jsonc: '${k}'`);
     }
-    const allowedTopKeys = new Set(["$schema", "share", "policies", "permissions", "agents"]);
+    const allowedTopKeys = new Set(["$schema", "share", "permissions", "agents"]);
     for (const k of Object.keys(cfg)) {
       assert(allowedTopKeys.has(k), `Unexpected top-level key in opencode.example.jsonc: '${k}'`);
     }
-
-    assertValidPermissionRuleArray(cfg.policies, "policies");
-    const pairRules = cfg.policies.filter(p => p.action === "experimental.server.pair");
-    assert(
-      pairRules.length > 0 && pairRules[pairRules.length - 1].effect === "deny" && pairRules[pairRules.length - 1].resource === "*",
-      "Expected policy denying experimental.server.pair"
-    );
 
     assertValidPermissionRuleArray(cfg.permissions, "permissions");
     assert(cfg.agents && typeof cfg.agents === "object" && !Array.isArray(cfg.agents), "Expected V2 agents object");
@@ -375,21 +468,32 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       assert(!("model" in agentCfg) && !("provider" in agentCfg), `Agent '${name}' must not pin model or provider`);
     }
 
-    return `${RELEASE_MANIFEST.length}/${RELEASE_MANIFEST.length} files verified, V2 schema & provider-free template valid`;
+    return `${RELEASE_MANIFEST.length}/${RELEASE_MANIFEST.length} files present; V2 template fields & project constraints checked`;
   });
 
   check("2. Commands & Agent Frontmatter", () => {
     for (const cmd of ["commands/arch.md", "commands/save-progress.md"]) {
       const txt = readUtf8(cmd);
       assertCommandFrontmatter(cmd, extractFrontmatter(txt));
-      assert((txt.match(/\$ARGUMENTS/g) || []).length === 1, `${cmd} must contain exactly one $ARGUMENTS placeholder`);
-      assert(!/\$[1-9]\b/.test(txt), `${cmd} must not use positional placeholders`);
+      const body = extractBody(txt);
+      assert(body !== null && body.trim().length > 0, `${cmd}: empty markdown body after frontmatter`);
+      assert((body.match(/\$ARGUMENTS/g) || []).length === 1, `${cmd}: body must contain exactly one $ARGUMENTS placeholder`);
+      assert(!/\$[1-9]\b/.test(body), `${cmd}: body must not use positional placeholders`);
     }
 
     const progressTxt = readUtf8("commands/progress.md");
     assertCommandFrontmatter("commands/progress.md", extractFrontmatter(progressTxt));
+    const progressBody = extractBody(progressTxt);
+    assert(progressBody !== null && progressBody.trim().length > 0, "commands/progress.md: empty markdown body after frontmatter");
     assert(!/\$ARGUMENTS\b|\$[1-9]\b/.test(progressTxt), "commands/progress.md must take zero argument placeholders");
     assert(!/!`[^`]*`|^!\S|\$\(/m.test(progressTxt), "commands/progress.md must not contain executable shell interpolation");
+
+    const redTeamTxt = readUtf8("agents/red-team.md");
+    const redTeamBody = extractBody(redTeamTxt);
+    assert(redTeamBody !== null && redTeamBody.trim().length > 0, "agents/red-team.md: empty markdown body after frontmatter");
+    for (const field of ["VERDICT", "FINDINGS", "GAPS", "NEXT"]) {
+      assert(new RegExp(`^${field}:`, "m").test(redTeamBody), `agents/red-team.md: missing required output field '${field}:'`);
+    }
 
     const mdFiles = ["commands/arch.md", "commands/progress.md", "commands/save-progress.md", "agents/red-team.md"];
     for (const f of mdFiles) {
@@ -415,6 +519,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
 
     const badCommandFmSamples = [
       'description: ""\nagent: plan\nsubagent: false',
+      'description: "   "\nagent: plan\nsubagent: false',
       'description: "valid"\nagent: build\nsubagent: false',
       'description: "valid"\nagent: plan\nsubagent: true',
       'description: "valid"\nagent: plan\nsubagent: false\nmodel: pinned-model',
@@ -430,7 +535,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       assert(rejected, "Invalid command frontmatter sample falsely accepted");
     }
 
-    return `LF/CRLF verified (${mdFiles.length} files) + malformed/invalid frontmatter rejected`;
+    return `LF/CRLF frontmatter & non-empty bodies checked (${mdFiles.length} files) + malformed/invalid samples rejected`;
   });
 
   check("3. Static Permission Declarations (static rule audit, not runtime engine)", () => {
@@ -438,68 +543,132 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     const gp = cfg.permissions;
     const hasRule = (arr, a, r, e) => arr.some(x => x.action === a && x.resource === r && x.effect === e);
 
-    // Global external_directory and conservative shell baseline
+    assertNoWildcardActionNonDeny(gp, "Global permissions");
+    assert(!gp.some(x => x.action === "list"), "Global permissions must not contain deprecated/unsupported 'list' action");
+
+    // Global webfetch ask rule without later reopening to allow
+    const webfetchAskIdx = gp.findIndex(x => x.action === "webfetch" && x.resource === "*" && x.effect === "ask");
+    assert(webfetchAskIdx !== -1, "Global permissions missing webfetch:*:ask");
+    assert(
+      !gp.slice(webfetchAskIdx + 1).some(x => x.action === "webfetch" && x.effect === "allow"),
+      "Global webfetch:*:ask reopened by a later webfetch allow rule"
+    );
+
+    // Global external_directory baseline
     const extAskIdx = gp.findIndex(x => x.action === "external_directory" && x.resource === "*" && x.effect === "ask");
     assert(extAskIdx !== -1, "Global permissions missing external_directory:*:ask");
     assert(!gp.some(x => x.action === "external_directory" && x.effect === "allow"), "Global permissions must not allow external_directory unconditionally");
 
+    // Global shell allowlist + redirection ask + catastrophic denies
     const shellAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*" && x.effect === "ask");
     assert(shellAskIdx !== -1, "Global permissions missing conservative shell:*:ask baseline");
-    for (const unsafeAllow of [
-      "*",
-      "python *",
-      "py *",
-      "node *",
-      "npm install",
-      "npm install *",
-      "npm run *",
-      "npm test*",
-      "pip install *",
-      "git diff*",
-      "git log*",
-      "git branch*",
-    ]) {
-      assert(!hasRule(gp, "shell", unsafeAllow, "allow"), `Global permissions must not unconditionally allow shell '${unsafeAllow}'`);
+
+    let lastShellAllowIdx = -1;
+    for (let idx = 0; idx < gp.length; idx++) {
+      const r = gp[idx];
+      if (r.action === "shell" && r.effect === "allow") {
+        assert(idx > shellAskIdx, `Global shell allow '${r.resource}' must follow shell:*:ask`);
+        assert(
+          ALLOWED_GLOBAL_SHELL_ALLOWS.has(r.resource),
+          `Global permissions contain unapproved shell allow rule '${r.resource}'`
+        );
+        lastShellAllowIdx = idx;
+      }
     }
-    const broadGitAllow = gp.find(
-      x =>
-        x.action === "shell" &&
-        x.effect === "allow" &&
-        /^git\s+(?:diff|log|branch)(?:[\s*]|$)/.test(x.resource) &&
-        !["git diff", "git log", "git branch"].includes(x.resource)
+    for (const reqShellAllow of ALLOWED_GLOBAL_SHELL_ALLOWS) {
+      assert(hasRule(gp, "shell", reqShellAllow, "allow"), `Global permissions missing required read-only shell allow '${reqShellAllow}'`);
+    }
+
+    const redirAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*>*" && x.effect === "ask");
+    assert(redirAskIdx > lastShellAllowIdx, "Global permissions missing shell '*>*' ask rule after all read-only shell allows");
+    assert(
+      !gp.slice(redirAskIdx + 1).some(x => x.action === "shell" && x.effect === "allow"),
+      "Global shell '*>*' ask rule must not be followed by later shell allow rules"
     );
-    assert(!broadGitAllow, `Global permissions must not unconditionally allow broad git shell rule '${broadGitAllow?.resource}'`);
-    for (const exactGitAllow of ["git diff", "git log", "git branch"]) {
-      const idx = gp.findIndex(x => x.action === "shell" && x.resource === exactGitAllow && x.effect === "allow");
-      assert(idx > shellAskIdx, `Global permissions missing exact no-arg read-only allow '${exactGitAllow}' after shell:*:ask`);
-    }
-    for (const catDeny of ["format *", "diskpart*", "rm -rf /", "*Remove-Item*C:\\*", "*del /f /s /q C:\\*"]) {
+
+    for (const catDeny of [
+      "format *",
+      "diskpart*",
+      "rm -rf /",
+      "rm -rf /?",
+      "rm -rf ~",
+      "rm -rf ~/",
+      "*Remove-Item* C:\\ *",
+      "*Remove-Item* C:\\?",
+      "*del /f /s /q C:\\ *",
+    ]) {
       const idx = gp.findIndex(x => x.action === "shell" && x.resource === catDeny && x.effect === "deny");
-      assert(idx > shellAskIdx, `Global permissions missing catastrophic shell deny '${catDeny}'`);
+      assert(idx > redirAskIdx, `Global permissions missing catastrophic shell deny '${catDeny}' after shell allow/ask rules`);
       assert(
         !gp.slice(idx + 1).some(x => x.action === "shell" && x.effect !== "deny"),
         `Catastrophic shell deny '${catDeny}' must not be followed by later shell allow/ask rules`
       );
     }
 
-    // Global sensitive read & edit denies without later reopening
+    // Global sensitive read & edit protections (ambiguous filenames ask, explicit paths deny, .env.example allow)
     const readAllowIdx = gp.findIndex(x => x.action === "read" && x.resource === "*" && x.effect === "allow");
     const firstReadDenyIdx = gp.findIndex(x => x.action === "read" && x.effect === "deny");
     assert(readAllowIdx !== -1 && firstReadDenyIdx > readAllowIdx, "Global read:*:allow must precede sensitive read denies");
+    for (const amb of ["*auth.json", "*service.json", "*credentials*"]) {
+      const rAskIdx = gp.findIndex(x => x.action === "read" && x.resource === amb && x.effect === "ask");
+      assert(rAskIdx > readAllowIdx && rAskIdx < firstReadDenyIdx, `Global read '${amb}' must be ask before explicit denies`);
+    }
     for (let i = firstReadDenyIdx; i < gp.length; i++) {
       if (gp[i].action === "read" && gp[i].effect !== "deny") {
         assert(
-          gp[i].resource === "*.env.example" && gp[i].effect === "allow",
+          ALLOWED_ENV_EXAMPLES.has(gp[i].resource) && gp[i].effect === "allow",
           `Unexpected global read rule after sensitive denies: ${gp[i].resource}:${gp[i].effect}`
         );
       }
     }
+
     const firstEditDenyIdx = gp.findIndex(x => x.action === "edit" && x.effect === "deny");
     assert(firstEditDenyIdx !== -1, "Global sensitive edit denies missing");
-    assert(!gp.slice(firstEditDenyIdx).some(x => x.action === "edit" && x.effect !== "deny"), "Sensitive edit denies reopened by later edit rule");
-    for (const pat of [".env", "*.env", "*.pem", "*.key", "*id_rsa*", "*auth.json", "*service.json"]) {
+    for (const amb of ["*auth.json", "*service.json", "*credentials*"]) {
+      const eAskIdx = gp.findIndex(x => x.action === "edit" && x.resource === amb && x.effect === "ask");
+      assert(eAskIdx !== -1 && eAskIdx < firstEditDenyIdx, `Global edit '${amb}' must be ask before explicit denies`);
+    }
+    for (let i = firstEditDenyIdx; i < gp.length; i++) {
+      if (gp[i].action === "edit" && gp[i].effect !== "deny") {
+        assert(
+          ALLOWED_ENV_EXAMPLES.has(gp[i].resource) && gp[i].effect === "allow",
+          `Unexpected global edit rule after sensitive denies: ${gp[i].resource}:${gp[i].effect}`
+        );
+      }
+    }
+
+    const requiredSensitivePaths = [
+      ".env",
+      ".env.*",
+      "*.env",
+      "*.env.*",
+      "**/.env",
+      "**/.env.*",
+      "*.pem",
+      "*.key",
+      "*id_rsa*",
+      "*id_ed25519*",
+      "*id_ecdsa*",
+      "~/.aws/**",
+      "~/.kube/**",
+      "~/.npmrc",
+      "~/.netrc",
+      "~/.config/opencode/auth.json",
+      "~/.config/opencode/service.json",
+      "~/.local/share/opencode/auth.json",
+    ];
+    for (const pat of requiredSensitivePaths) {
       assert(hasRule(gp, "read", pat, "deny"), `Global missing read deny '${pat}'`);
       assert(hasRule(gp, "edit", pat, "deny"), `Global missing edit deny '${pat}'`);
+    }
+    for (const act of ["read", "edit"]) {
+      const lastEnvDeny = Math.max(
+        ...gp.map((x, idx) => (x.action === act && x.effect === "deny" && x.resource.includes(".env") ? idx : -1))
+      );
+      for (const ex of ALLOWED_ENV_EXAMPLES) {
+        const exIdx = gp.findIndex(x => x.action === act && x.resource === ex && x.effect === "allow");
+        assert(exIdx > lastEnvDeny, `Global ${act} missing '${ex}' allow after .env denies`);
+      }
     }
 
     // Plan restrictions
@@ -507,23 +676,52 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     assert(Object.keys(planObj).length === 1 && "permissions" in planObj, "agents.plan must declare only permissions");
     const pp = planObj.permissions;
     assertValidPermissionRuleArray(pp, "agents.plan.permissions");
-    assert(!pp.some(x => x.action === "edit"), "agents.plan must not override built-in workspace edit restrictions");
+    assertNoWildcardActionNonDeny(pp, "agents.plan.permissions");
     assert(!pp.some(x => x.action === "shell" && x.effect === "allow"), "agents.plan must not contain shell allow rules");
 
-    const planMemIdx = pp.findIndex(
+    const planExtSingleIdx = pp.findIndex(
       x => x.action === "external_directory" && x.resource === "~/.opencode/plan/*" && x.effect === "allow"
     );
-    assert(planMemIdx !== -1, "agents.plan missing ~/.opencode/plan/* external_directory allow");
+    const planExtDeepIdx = pp.findIndex(
+      x => x.action === "external_directory" && x.resource === "~/.opencode/plan/**" && x.effect === "allow"
+    );
+    assert(planExtSingleIdx !== -1 && planExtDeepIdx !== -1, "agents.plan missing ~/.opencode/plan/* or ~/.opencode/plan/** external_directory allow");
+    const allowedPlanExt = new Set(["~/.opencode/plan/*", "~/.opencode/plan/**"]);
     assert(
-      !pp.some((x, idx) => idx !== planMemIdx && x.action === "external_directory" && x.effect !== "deny"),
+      !pp.some(x => x.action === "external_directory" && x.effect !== "deny" && !allowedPlanExt.has(x.resource)),
       "agents.plan contains unexpected external_directory allow/ask rule"
     );
-    for (const extDeny of ["*.secrets*", "*.ssh*", "*Chrome*User Data*", "*.env", "*.pem", "*.key", "*auth.json", "*service.json"]) {
+    const lastPlanExtAllowIdx = Math.max(planExtSingleIdx, planExtDeepIdx);
+    for (const extDeny of ["*.secrets*", "*.ssh*", "*Chrome*User Data*"]) {
       const dIdx = pp.findIndex(x => x.action === "external_directory" && x.resource === extDeny && x.effect === "deny");
-      assert(dIdx > planMemIdx, `agents.plan external_directory deny '${extDeny}' missing or before allow`);
+      assert(dIdx > lastPlanExtAllowIdx, `agents.plan external_directory deny '${extDeny}' missing or before allow`);
     }
 
-    for (const r of ["npm install", "npm install *", "npm run *", "npm test*", "pip install *"]) {
+    // Plan explicit edit defense-in-depth
+    const planEditDenyIdx = pp.findIndex(x => x.action === "edit" && x.resource === "*" && x.effect === "deny");
+    assert(planEditDenyIdx !== -1, "agents.plan missing explicit edit:*:deny guard");
+    const planEditSingleIdx = pp.findIndex(x => x.action === "edit" && x.resource === "~/.opencode/plan/*" && x.effect === "allow");
+    const planEditDeepIdx = pp.findIndex(x => x.action === "edit" && x.resource === "~/.opencode/plan/**" && x.effect === "allow");
+    assert(
+      planEditSingleIdx > planEditDenyIdx && planEditDeepIdx > planEditDenyIdx,
+      "agents.plan missing ~/.opencode/plan/* or ~/.opencode/plan/** edit allow after edit:*:deny"
+    );
+    assert(
+      !pp.some(x => x.action === "edit" && x.effect !== "deny" && !allowedPlanExt.has(x.resource)),
+      "agents.plan contains unexpected edit allow/ask outside ~/.opencode/plan/"
+    );
+
+    for (const r of [
+      "npm i",
+      "npm i *",
+      "npm ci",
+      "npm ci *",
+      "npm install",
+      "npm install *",
+      "npm run *",
+      "npm test*",
+      "pip install *",
+    ]) {
       assert(hasRule(pp, "shell", r, "deny"), `agents.plan missing shell deny '${r}'`);
     }
     for (const r of ["python *", "py *", "node *"]) {
@@ -543,6 +741,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     );
     const ep = exp.permissions;
     assertValidPermissionRuleArray(ep, "agents.explore.permissions");
+    assertNoWildcardActionNonDeny(ep, "agents.explore.permissions");
     assert(
       ep[0].action === "*" && ep[0].resource === "*" && ep[0].effect === "deny",
       "agents.explore first rule must be *:*:deny"
@@ -564,18 +763,40 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     for (let i = expFirstReadDenyIdx; i < ep.length; i++) {
       if (ep[i].effect !== "deny") {
         assert(
-          ep[i].action === "read" && ep[i].resource === "*.env.example" && ep[i].effect === "allow",
+          ep[i].action === "read" && ALLOWED_ENV_EXAMPLES.has(ep[i].resource) && ep[i].effect === "allow",
           `agents.explore unexpected rule after sensitive denies: ${ep[i].action}:${ep[i].resource}:${ep[i].effect}`
         );
       }
     }
-    for (const pat of ["*.env", "*.pem", "*.key", "*id_rsa*", "*auth.json", "*service.json"]) {
+    const expEnvDenies = [".env", ".env.*", "*.env", "*.env.*", "**/.env", "**/.env.*"];
+    let expLastEnvDeny = -1;
+    for (const pat of expEnvDenies) {
+      const idx = ep.findIndex(x => x.action === "read" && x.resource === pat && x.effect === "deny");
+      assert(idx !== -1, `agents.explore missing sensitive read deny '${pat}'`);
+      if (idx > expLastEnvDeny) expLastEnvDeny = idx;
+    }
+    for (const ex of ALLOWED_ENV_EXAMPLES) {
+      const idx = ep.findIndex(x => x.action === "read" && x.resource === ex && x.effect === "allow");
+      assert(idx > expLastEnvDeny, `agents.explore missing '${ex}' allow after .env denies`);
+    }
+    for (const pat of [
+      "*.pem",
+      "*.key",
+      "*id_rsa*",
+      "*id_ed25519*",
+      "*id_ecdsa*",
+      "~/.config/opencode/auth.json",
+      "~/.config/opencode/service.json",
+      "~/.local/share/opencode/auth.json",
+      "*auth.json",
+      "*service.json",
+    ]) {
       assert(hasRule(ep, "read", pat, "deny"), `agents.explore missing sensitive read deny '${pat}'`);
     }
 
     // Red-team restrictions
     assertRedTeamFrontmatter(extractFrontmatter(readUtf8("agents/red-team.md")));
-    return "Global, Plan, Explore, and Red-Team permission boundaries & rule order verified";
+    return "Selected static permission declarations & rule order checked (Global, Plan, Explore, Red-Team)";
   });
 
   check("4. Workflow & Memory Contract", () => {
@@ -624,7 +845,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       prevHeadingIdx = m.index;
     }
 
-    return "7 ledger sections, Current Handoff Summary, Milestones, dashboard & 4 Build handoff headings verified";
+    return "Workflow structural markers, 7 ledger headings, dashboard blocks & 4 Build handoff headings checked";
   });
 
   const hasGitMetadata = fs.existsSync(path.join(root, ".git"));
@@ -632,28 +853,56 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
   check("5a. Release Hygiene & Sensitive-Pattern Screening", () => {
     assert(diskInventory.length === RELEASE_MANIFEST.length, "Release inventory incomplete");
 
+    // Constructed via concatenation so this validator scans itself without false self-matches.
     const credentialPatterns = [
-      { category: "API/token prefix", re: /\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/ },
-      { category: "PEM private key header", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
-      { category: "Bearer token", re: /Bearer\s+[A-Za-z0-9._-]{12,}/ },
-      { category: "Hardcoded JSON/YAML secret field", re: /"(?:apiKey|api_key|accessToken|password|secret|Authorization)"\s*:\s*"[^"]+"/ },
+      {
+        category: "API/token prefix",
+        re: new RegExp(
+          "\\b(?:" +
+            "sk-" +
+            "[A-Za-z0-9_-]{20,}|" +
+            "ghp_" +
+            "[A-Za-z0-9]{20,}|" +
+            "github_pat_" +
+            "[A-Za-z0-9_]{20,}|" +
+            "AKIA" +
+            "[0-9A-Z]{16})\\b"
+        ),
+      },
+      {
+        category: "PEM private key header",
+        re: new RegExp("-----" + "BEGIN [A-Z ]*PRIVATE KEY" + "-----"),
+      },
+      {
+        category: "Bearer token",
+        re: new RegExp("Bearer" + "\\s+[A-Za-z0-9._-]{12,}"),
+      },
+      {
+        category: "Hardcoded JSON/YAML secret field",
+        re: new RegExp("\"(?:" + "apiKey|api_key|accessToken|password|secret|Authorization" + ")\"\\s*:\\s*\"[^\"]+\""),
+      },
     ];
     const winUserPathRe = new RegExp("[A-Za-z]:[\\\\/]+Users[\\\\/]+[^\\\\/\\s\"'`]+", "i");
     const posixUserPathRe = new RegExp("(?:^|[\\s\"'`(])/(?:Users|home)/[^/\\s\"'`)]+", "m");
     const emailRe = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
     const concreteLedgerRe = /PROGRESS-(?!<slug>\.md\b|example\.md\b|\*\.md\b)[A-Za-z0-9_-]+\.md\b/;
     const conflictMarkerRe = /^(?:<{7}|={7}|>{7})(?: |$)/m;
+    const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
     for (const rel of RELEASE_MANIFEST) {
-      const rawBuf = hasOverride(rel) ? Buffer.from(String(overrides[rel]), "utf8") : fs.readFileSync(path.join(root, rel));
+      const rawBuf = readRawBuffer(rel);
       assert(
         !(rawBuf.length >= 3 && rawBuf[0] === 0xef && rawBuf[1] === 0xbb && rawBuf[2] === 0xbf),
         `${rel}: unexpected UTF-8 BOM detected`
       );
-      const txt = rawBuf.toString("utf8");
+      let txt;
+      try {
+        txt = utf8Decoder.decode(rawBuf);
+      } catch {
+        throw new Error(`${rel}: invalid UTF-8 byte sequence detected`);
+      }
       assert(!conflictMarkerRe.test(txt), `${rel}: merge conflict marker detected`);
       for (const { category, re } of credentialPatterns) {
-        if (rel === "scripts/check-config.mjs") continue;
         assert(!re.test(txt), `${rel}: potential sensitive pattern (${category})`);
       }
       assert(!winUserPathRe.test(txt), `${rel}: personal Windows home path reference detected`);
@@ -661,9 +910,9 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       assert(!emailRe.test(txt), `${rel}: unexpected email address detected in public file`);
       assert(!concreteLedgerRe.test(txt), `${rel}: concrete personal ledger filename detected`);
 
-      const urls = [...txt.matchAll(/https?:\/\/[^\s"',)`>]+/gi)].map(m => m[0].replace(/[.;:]+$/, ""));
+      const urls = [...txt.matchAll(/https?:\/\/[^\s"',)`>\u3000-\uFFFF]+/gi)].map(m => m[0].replace(/[.;:]+$/, ""));
       for (const u of urls) {
-        assert(ALLOWED_PUBLIC_URLS.has(u), `${rel}: unapproved URL endpoint detected`);
+        assert(ALLOWED_PUBLIC_URLS.has(u), `${rel}: unapproved URL endpoint detected (${u})`);
       }
     }
 
@@ -683,7 +932,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       assert(gitignoreLines.includes(`!/${rel}`), `.gitignore missing explicit allowlist entry '!/${rel}'`);
     }
 
-    return `${RELEASE_MANIFEST.length}/${RELEASE_MANIFEST.length} manifest files clean; No configured sensitive patterns detected in approved distribution files.`;
+    return `${RELEASE_MANIFEST.length}/${RELEASE_MANIFEST.length} manifest files checked; UTF-8/BOM clean and no configured sensitive patterns detected`;
   });
 
   if (!hasGitMetadata) {
@@ -712,18 +961,18 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
         `Expected ${RELEASE_MANIFEST.length} Git candidates, found ${candidates.length}`
       );
 
-      const ignRes = spawnSync("git", ["--no-optional-locks", "-C", root, "check-ignore", "--stdin"], {
+      const ignRes = spawnSync("git", ["--no-optional-locks", "-C", root, "check-ignore", "--no-index", "--stdin"], {
         input: SYNTHETIC_IGNORED_PATHS.join("\n") + "\n",
         encoding: "utf8",
       });
-      assert(ignRes.status === 0, "git check-ignore failed on synthetic ignored paths");
+      assert(ignRes.status === 0, "git check-ignore --no-index failed on synthetic ignored paths");
       const ignoredOut = ignRes.stdout.trim().split(/\r?\n/).filter(Boolean);
       assert(
         ignoredOut.length === SYNTHETIC_IGNORED_PATHS.length,
         `Expected all ${SYNTHETIC_IGNORED_PATHS.length} synthetic sensitive/unapproved paths to be ignored, got ${ignoredOut.length}`
       );
 
-      const allowRes = spawnSync("git", ["--no-optional-locks", "-C", root, "check-ignore", "--stdin"], {
+      const allowRes = spawnSync("git", ["--no-optional-locks", "-C", root, "check-ignore", "--no-index", "--stdin"], {
         input: RELEASE_MANIFEST.join("\n") + "\n",
         encoding: "utf8",
       });
@@ -732,7 +981,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
         "One or more required public distribution files are unexpectedly ignored by Git"
       );
 
-      return `${candidates.length}/${RELEASE_MANIFEST.length} Git candidates matched manifest, ${SYNTHETIC_IGNORED_PATHS.length}/${SYNTHETIC_IGNORED_PATHS.length} synthetic private paths ignored`;
+      return `${candidates.length}/${RELEASE_MANIFEST.length} Git candidates matched manifest; ${SYNTHETIC_IGNORED_PATHS.length}/${SYNTHETIC_IGNORED_PATHS.length} synthetic private paths ignored`;
     });
   }
 

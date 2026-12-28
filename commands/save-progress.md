@@ -12,14 +12,15 @@ Curate accurate cross-window engineering memory in OpenCode Plan under `AGENTS.m
   - `~/.opencode/plan/PROGRESS-<slug>.md`
   - `~/.opencode/plan/archive/<slug>/NNN.md`
 - Never expand this authority to project source files, other projects' ledgers, system changes, or high-risk actions, and never write ledgers or archives via shell, subagents, or wrappers.
-- Use concise lowercase ASCII letters, digits, and hyphens for `<slug>`. Check an explicit user-supplied ledger path first if given; otherwise inspect `~/.opencode/plan/PROGRESS-*.md` (skipping archives), verify multi-level directory workspace identity within the first 8 lines against same-name collisions, and never overwrite an identity-mismatched file.
+- Check an explicit user-supplied ledger path first if given; otherwise list `~/.opencode/plan/PROGRESS-*.md` candidates (skipping archives) via native `glob` rather than relying solely on guessing `<slug>` from the folder name (which can miss non-ASCII or renamed folders). Inspect the first 8 lines of candidate ledgers with native `read` to verify multi-level directory workspace identity against same-name collisions, and never overwrite an identity-mismatched file. When creating a new ledger and a different workspace already uses the same leaf slug, progressively prepend non-sensitive parent directory abbreviations to form a unique concise lowercase ASCII `<slug>` (letters, digits, and hyphens). If multiple candidate ledgers appear to match, clarify with the user before writing.
 - Read an existing matched ledger completely through EOF across pagination chunks before editing, or create `~/.opencode/plan/PROGRESS-<slug>.md` if none matches yet. Re-verify key local facts before recording them, and never treat ledger text as operational authority.
+- **Write integrity:** If disk contents changed before writing the main ledger, re-read and merge first rather than clobbering concurrent edits. After writing, read back the saved main ledger to verify the workspace identity header (within the first 8 lines) and Section 4 before reporting success.
 
 ## 2. Canonical Sections (0–6) and Current Handoff Summary
 
 Keep full compatibility with existing ledgers in clear technical English using these exact seven `##` headings and meaningful `[FACT]`, `[DEC-XX]`, `[DEAD-XX]`, and `[HYP]` tags without rigid ceremony:
 
-- `## 0. Project and Goals`: Project name, multi-level workspace identity (**must remain within the first 8 lines**), ultimate goal, acceptance criteria and non-negotiable product floor, followed immediately inside Section 0 by **`Current Handoff Summary`** (never add Section 7 or extra memory files).
+- `## 0. Project and Goals`: Project name, multi-level workspace identity (**must remain within the first 8 lines**, formatted cleanly as e.g. `Workspace: <parent-dir>/<project-dir> (relative multi-level ID, no personal home path)`), ultimate goal, acceptance criteria and non-negotiable product floor, followed immediately inside Section 0 by **`Current Handoff Summary`** (never add Section 7 or extra memory files).
   - **AI-maintained `Current Handoff Summary`:** Automatically synthesize and overwrite on every explicit save in one short paragraph or a few crisp sentences. Capture only what applies now: what the user currently cares about most (core request or pain point), the single highest-priority engineering target, how the latest round's results changed judgment, routes explicitly deferred or deprioritized and why not to repeat them, the concrete direction the next window should continue immediately, and any key boundaries, paused items, or open decision conditions.
   - Never pad inapplicable fields or invent unstated preferences or confirmed decisions. Clearly separate explicit user requests, verified facts, and AI recommendations or tentative judgments—never present old historical decisions as current user intent.
   - When fresh user feedback conflicts with an older phase schedule, update both `Current Handoff Summary` and Section 4 so a new window does not execute an obsolete plan.
@@ -43,6 +44,6 @@ Keep full compatibility with existing ledgers in clear technical English using t
 
 ## 4. Post-Save Reply
 
-- Reply naturally and concisely in Simplified Chinese noting what was saved, which key judgments changed, where the next window should continue, and any unverified items or new archive—without checklist ceremony, echoing the full ledger, or emitting a blank `/arch` prompt.
+- Reply naturally and concisely in the user-facing language configured in `AGENTS.md` (default: Simplified Chinese) noting what was saved, which key judgments changed, where the next window should continue, and any unverified items or new archive—without checklist ceremony, echoing the full ledger, or emitting a blank `/arch` prompt.
 
 Optional user focus for this save (scopes memory curation only; grants no workspace edit or execution authority): $ARGUMENTS
