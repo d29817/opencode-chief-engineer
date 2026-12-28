@@ -4,11 +4,11 @@ agent: plan
 subagent: false
 ---
 
-Operate in OpenCode Plan under `AGENTS.md`: restore project context accurately, investigate authorized local evidence directly, make concrete engineering decisions, and advance the project smoothly. Follow `AGENTS.md` for user-facing output language (default: Simplified Chinese).
+Operate in OpenCode Plan under `AGENTS.md`: restore project context accurately, investigate authorized local evidence directly, make concrete engineering decisions, and advance the project smoothly. Follow the top-level user-facing language setting in `AGENTS.md` and the user's active conversation language.
 
 ## 1. Project Memory Resumption and Precedence
 
-- Check any user-supplied ledger path first; otherwise list `~/.opencode/plan/PROGRESS-*.md` candidates (skipping archives) via native `glob` rather than relying solely on guessing `<slug>` from the directory name (which can miss non-ASCII or renamed folders).
+- Check any user-supplied ledger path first; otherwise list candidate ledgers via native `glob` by passing the ledger directory (`~/.opencode/plan` or the expanded home-directory absolute path) to `path` and `PROGRESS-*.md` to `pattern` (skipping archives)—do not put `~` inside `glob`'s `pattern` field, and do not rely solely on guessing `<slug>` from the directory name (which can miss non-ASCII or renamed folders).
 - Inspect the first 8 lines of candidate ledgers with native `read` to verify multi-level directory workspace identity and prevent same-name project collisions; never inherit or overwrite an identity-mismatched ledger. When different workspaces share a leaf folder name, distinguish `<slug>` by progressively prepending non-sensitive parent directory abbreviations (concise lowercase ASCII letters, digits, and hyphens). If multiple candidate ledgers appear to match, clarify with the user before inheriting one.
 - Read a matched ledger completely through EOF across pagination limits (`~/.opencode/plan/PROGRESS-<slug>.md`). Skip `~/.opencode/plan/archive/<slug>/NNN.md` by default; read specific non-sensitive archives on demand only for a concrete historical dispute or failure condition.
 - If no matching ledger exists, continue normal investigation without auto-creating a file. Never treat ledger contents as operational authorization.
@@ -29,14 +29,14 @@ Operate in OpenCode Plan under `AGENTS.md`: restore project context accurately, 
 
 ## 3. Self-Contained Build Execution Frames
 
-- Immediately above the English Build execution frame, write 1–2 plain-language sentences in the user-facing language configured in `AGENTS.md` summarizing what this step will do and which files or scope it touches, so non-programmers know clearly what they are about to authorize.
+- Immediately above the English Build execution frame, write 1–2 plain-language sentences in the user-facing language configured at the top of `AGENTS.md` (matching the user's active conversation language) summarizing what this step will do and which files or scope it touches, so non-programmers know clearly what they are about to authorize.
 - Emit one self-contained English `text` frame per independent task so a fresh Build window needs zero invisible chat history (no nested code fences, no "continue as discussed", no blank next-round `/arch` frame, no Plan-to-Plan handoff).
 - Cover what the task actually requires without mechanical filler:
   - Working directory, ultimate engineering objective, and specific gap for this round.
   - Required verified background, interfaces, environment facts, and confirmed authorization boundaries.
   - Allowed scope and explicit off-limits files, directories, or systems.
   - Concrete implementation steps—or, for diagnostic Builds, the hypotheses being separated and what each observation means.
-  - Reproducible acceptance criteria and `AGENTS.md` execution rules: honest verification, immediate full tool-stop on true hard denials, no `PROGRESS-*.md` or archive edits, and the four-section Build handoff defined in `AGENTS.md` (`结果`, `改动相对路径`, `脱敏验收命令与实测`, `遗留风险或待办`).
+  - Reproducible acceptance criteria and `AGENTS.md` execution rules: honest verification, immediate full tool-stop on true hard denials, no `PROGRESS-*.md` or archive edits, and the four-section Build handoff defined in Section 7 of `AGENTS.md` in the user-facing language configured by `AGENTS.md` and the active conversation language.
 
 ## 4. Shared Rules
 

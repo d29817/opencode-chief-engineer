@@ -72,6 +72,28 @@ const ALLOWED_ENV_EXAMPLES = new Set([
   "**/*.env.example",
 ]);
 
+const REQUIRED_SUBAGENT_CREDENTIAL_DENIES = Object.freeze([
+  "~/.local/share/opencode/opencode.db",
+  "*opencode.db*",
+  "auth.json",
+  "*/auth.json",
+  "service.json",
+  "*/service.json",
+  "credentials",
+  "*/credentials",
+  "*credentials.json",
+  "*credentials.yaml",
+  "*credentials.yml",
+  "*credentials.env*",
+]);
+
+const FORBIDDEN_BROAD_SUBAGENT_READ_DENIES = Object.freeze([
+  "*auth.json",
+  "*service.json",
+  "*credentials*",
+  "**/*credentials*",
+]);
+
 const OS_JUNK_FILES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 
 const assert = (cond, msg) => {
@@ -242,12 +264,17 @@ export function assertRedTeamFrontmatter(fm) {
     "~/.config/opencode/auth.json",
     "~/.config/opencode/service.json",
     "~/.local/share/opencode/auth.json",
-    "*auth.json",
-    "*service.json",
+    ...REQUIRED_SUBAGENT_CREDENTIAL_DENIES,
   ]) {
     assert(
       rules.some(r => r.action === "read" && r.resource === pat && r.effect === "deny"),
       `agents/red-team.md: missing sensitive read deny '${pat}'`
+    );
+  }
+  for (const broad of FORBIDDEN_BROAD_SUBAGENT_READ_DENIES) {
+    assert(
+      !rules.some(r => r.action === "read" && r.resource === broad && r.effect === "deny"),
+      `agents/red-team.md: overly broad read deny '${broad}' risks false-blocking ordinary code`
     );
   }
   return rules;
@@ -472,6 +499,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
   });
 
   check("2. Commands & Agent Frontmatter", () => {
+    const shellInterpRe = /!`[^`]*`|^!\S|\$\(/m;
     for (const cmd of ["commands/arch.md", "commands/save-progress.md"]) {
       const txt = readUtf8(cmd);
       assertCommandFrontmatter(cmd, extractFrontmatter(txt));
@@ -479,6 +507,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       assert(body !== null && body.trim().length > 0, `${cmd}: empty markdown body after frontmatter`);
       assert((body.match(/\$ARGUMENTS/g) || []).length === 1, `${cmd}: body must contain exactly one $ARGUMENTS placeholder`);
       assert(!/\$[1-9]\b/.test(body), `${cmd}: body must not use positional placeholders`);
+      assert(!shellInterpRe.test(txt), `${cmd}: must not contain executable shell interpolation`);
     }
 
     const progressTxt = readUtf8("commands/progress.md");
@@ -486,7 +515,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     const progressBody = extractBody(progressTxt);
     assert(progressBody !== null && progressBody.trim().length > 0, "commands/progress.md: empty markdown body after frontmatter");
     assert(!/\$ARGUMENTS\b|\$[1-9]\b/.test(progressTxt), "commands/progress.md must take zero argument placeholders");
-    assert(!/!`[^`]*`|^!\S|\$\(/m.test(progressTxt), "commands/progress.md must not contain executable shell interpolation");
+    assert(!shellInterpRe.test(progressTxt), "commands/progress.md must not contain executable shell interpolation");
 
     const redTeamTxt = readUtf8("agents/red-team.md");
     const redTeamBody = extractBody(redTeamTxt);
@@ -546,7 +575,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     assertNoWildcardActionNonDeny(gp, "Global permissions");
     assert(!gp.some(x => x.action === "list"), "Global permissions must not contain deprecated/unsupported 'list' action");
 
-    // Global webfetch ask rule without later reopening to allow
+    // Global webfetch & websearch ask rules without later reopening to allow
     const webfetchAskIdx = gp.findIndex(x => x.action === "webfetch" && x.resource === "*" && x.effect === "ask");
     assert(webfetchAskIdx !== -1, "Global permissions missing webfetch:*:ask");
     assert(
@@ -554,12 +583,33 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "Global webfetch:*:ask reopened by a later webfetch allow rule"
     );
 
-    // Global external_directory baseline
+    const websearchAskIdx = gp.findIndex(x => x.action === "websearch" && x.resource === "*" && x.effect === "ask");
+    assert(websearchAskIdx !== -1, "Global permissions missing websearch:*:ask");
+    assert(
+      !gp.slice(websearchAskIdx + 1).some(x => x.action === "websearch" && x.effect === "allow"),
+      "Global websearch:*:ask reopened by a later websearch allow rule"
+    );
+
+    // Global external_directory baseline and sensitive directory denies
     const extAskIdx = gp.findIndex(x => x.action === "external_directory" && x.resource === "*" && x.effect === "ask");
     assert(extAskIdx !== -1, "Global permissions missing external_directory:*:ask");
     assert(!gp.some(x => x.action === "external_directory" && x.effect === "allow"), "Global permissions must not allow external_directory unconditionally");
+    const extDenies = gp.filter((x, idx) => idx > extAskIdx && x.action === "external_directory" && x.effect === "deny");
+    assert(extDenies.length > 0, "Global permissions missing sensitive external_directory deny rules");
+    for (const extDeny of [
+      "*.secrets*",
+      "*.ssh*",
+      "*.aws*",
+      "*.kube*",
+      "*Chrome*User Data*",
+      "*Edge*User Data*",
+      "*Firefox*Profiles*",
+    ]) {
+      const dIdx = gp.findIndex(x => x.action === "external_directory" && x.resource === extDeny && x.effect === "deny");
+      assert(dIdx > extAskIdx, `Global permissions missing sensitive external_directory deny '${extDeny}' after external_directory:*:ask`);
+    }
 
-    // Global shell allowlist + redirection ask + catastrophic denies
+    // Global shell allowlist + redirection & Env: ask + catastrophic denies
     const shellAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*" && x.effect === "ask");
     assert(shellAskIdx !== -1, "Global permissions missing conservative shell:*:ask baseline");
 
@@ -581,9 +631,14 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
 
     const redirAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*>*" && x.effect === "ask");
     assert(redirAskIdx > lastShellAllowIdx, "Global permissions missing shell '*>*' ask rule after all read-only shell allows");
+    const envUpperAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*Env:*" && x.effect === "ask");
+    assert(envUpperAskIdx > lastShellAllowIdx, "Global permissions missing shell '*Env:*' ask rule after all read-only shell allows");
+    const envLowerAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*env:*" && x.effect === "ask");
+    assert(envLowerAskIdx > lastShellAllowIdx, "Global permissions missing shell '*env:*' ask rule after all read-only shell allows");
+    const lastShellGuardAskIdx = Math.max(redirAskIdx, envUpperAskIdx, envLowerAskIdx);
     assert(
-      !gp.slice(redirAskIdx + 1).some(x => x.action === "shell" && x.effect === "allow"),
-      "Global shell '*>*' ask rule must not be followed by later shell allow rules"
+      !gp.slice(Math.min(redirAskIdx, envUpperAskIdx, envLowerAskIdx) + 1).some(x => x.action === "shell" && x.effect === "allow"),
+      "Global shell '*>*' / '*Env:*' / '*env:*' ask rules must not be followed by later shell allow rules"
     );
 
     for (const catDeny of [
@@ -593,12 +648,21 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "rm -rf /?",
       "rm -rf ~",
       "rm -rf ~/",
+      "*Remove-Item* C:\\",
       "*Remove-Item* C:\\ *",
       "*Remove-Item* C:\\?",
+      "*rd /s /q C:\\",
+      "*rd /s /q C:\\ *",
+      "*rd /s /q C:\\?",
+      "*rmdir /s /q C:\\",
+      "*rmdir /s /q C:\\ *",
+      "*rmdir /s /q C:\\?",
+      "*del /f /s /q C:\\",
       "*del /f /s /q C:\\ *",
+      "*del /f /s /q C:\\?",
     ]) {
       const idx = gp.findIndex(x => x.action === "shell" && x.resource === catDeny && x.effect === "deny");
-      assert(idx > redirAskIdx, `Global permissions missing catastrophic shell deny '${catDeny}' after shell allow/ask rules`);
+      assert(idx > lastShellGuardAskIdx, `Global permissions missing catastrophic shell deny '${catDeny}' after shell allow/ask rules`);
       assert(
         !gp.slice(idx + 1).some(x => x.action === "shell" && x.effect !== "deny"),
         `Catastrophic shell deny '${catDeny}' must not be followed by later shell allow/ask rules`
@@ -656,6 +720,8 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "~/.config/opencode/auth.json",
       "~/.config/opencode/service.json",
       "~/.local/share/opencode/auth.json",
+      "~/.local/share/opencode/opencode.db",
+      "*opencode.db*",
     ];
     for (const pat of requiredSensitivePaths) {
       assert(hasRule(gp, "read", pat, "deny"), `Global missing read deny '${pat}'`);
@@ -788,10 +854,15 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "~/.config/opencode/auth.json",
       "~/.config/opencode/service.json",
       "~/.local/share/opencode/auth.json",
-      "*auth.json",
-      "*service.json",
+      ...REQUIRED_SUBAGENT_CREDENTIAL_DENIES,
     ]) {
       assert(hasRule(ep, "read", pat, "deny"), `agents.explore missing sensitive read deny '${pat}'`);
+    }
+    for (const broad of FORBIDDEN_BROAD_SUBAGENT_READ_DENIES) {
+      assert(
+        !hasRule(ep, "read", broad, "deny"),
+        `agents.explore: overly broad read deny '${broad}' risks false-blocking ordinary code`
+      );
     }
 
     // Red-team restrictions
@@ -826,26 +897,53 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     for (const [label, content] of [["commands/arch.md", archTxt], ["commands/progress.md", progressTxt], ["commands/save-progress.md", saveTxt]]) {
       assert(content.includes("Current Handoff Summary"), `${label}: missing Current Handoff Summary contract`);
       assert(content.includes("~/.opencode/plan/PROGRESS-<slug>.md"), `${label}: missing generic ledger path convention`);
+      assert(
+        !content.includes("~/.opencode/plan/PROGRESS-*.md"),
+        `${label}: must not hardcode '~/.opencode/plan/PROGRESS-*.md' as a single glob pattern (V2 does not expand '~' in glob pattern)`
+      );
+      assert(
+        content.includes("~/.opencode/plan") && content.includes("PROGRESS-*.md"),
+        `${label}: must pass '~/.opencode/plan' directory and 'PROGRESS-*.md' pattern separately for V2 glob`
+      );
     }
     assert(agentsTxt.includes("~/.opencode/plan/PROGRESS-<slug>.md"), "AGENTS.md: missing generic ledger path convention");
     assert(agentsTxt.includes("~/.opencode/plan/archive/<slug>/NNN.md"), "AGENTS.md: missing generic archive path convention");
     assert(saveTxt.includes("~/.opencode/plan/archive/<slug>/NNN.md"), "commands/save-progress.md: missing generic archive path convention");
     assert(saveTxt.includes("Milestones") && progressTxt.includes("Milestones"), "Optional Milestones contract missing");
 
-    for (const marker of ["里程碑进度", "当前最重要的卡点", "下一步"]) {
+    for (const marker of ["Overall Status", "Goal", "Milestone Progress", "Primary Blocker", "Next Step", "Freshness"]) {
       assert(progressTxt.includes(marker), `commands/progress.md: missing dashboard block '${marker}'`);
     }
 
-    const handoffHeadings = ["结果", "改动相对路径", "脱敏验收命令与实测", "遗留风险或待办"];
-    let prevHeadingIdx = -1;
-    for (const h of handoffHeadings) {
-      const re = new RegExp(`^${h}$`, "m");
+    assert(
+      /^Default user-facing language:/m.test(agentsTxt),
+      "AGENTS.md: missing top-level 'Default user-facing language:' switch"
+    );
+
+    const enHandoffHeadings = [
+      "Result",
+      "Changed Relative Paths",
+      "Redacted Verification Commands & Results",
+      "Residual Risks or Next Steps",
+    ];
+    let prevEnIdx = -1;
+    for (const h of enHandoffHeadings) {
+      const re = new RegExp(`^${h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m");
       const m = re.exec(agentsTxt);
-      assert(m !== null && m.index > prevHeadingIdx, `AGENTS.md: missing or out-of-order Build handoff heading '${h}'`);
-      prevHeadingIdx = m.index;
+      assert(m !== null && m.index > prevEnIdx, `AGENTS.md: missing or out-of-order English Build handoff heading '${h}'`);
+      prevEnIdx = m.index;
     }
 
-    return "Workflow structural markers, 7 ledger headings, dashboard blocks & 4 Build handoff headings checked";
+    const zhHandoffHeadings = ["结果", "改动相对路径", "脱敏验收命令与实测", "遗留风险或待办"];
+    let prevZhIdx = -1;
+    for (const h of zhHandoffHeadings) {
+      const re = new RegExp(`^${h}$`, "m");
+      const m = re.exec(agentsTxt);
+      assert(m !== null && m.index > prevZhIdx, `AGENTS.md: missing or out-of-order Chinese Build handoff heading '${h}'`);
+      prevZhIdx = m.index;
+    }
+
+    return "Workflow structural markers, language switch, V2 glob split, 7 ledger headings, dashboard blocks & bilingual Build handoff headings checked";
   });
 
   const hasGitMetadata = fs.existsSync(path.join(root, ".git"));

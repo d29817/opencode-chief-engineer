@@ -61,9 +61,6 @@ permissions:
     resource: "*.kdbx"
     effect: deny
   - action: read
-    resource: "*credentials*"
-    effect: deny
-  - action: read
     resource: ".secrets/**"
     effect: deny
   - action: read
@@ -103,6 +100,12 @@ permissions:
     resource: "~/.local/share/opencode/auth.json"
     effect: deny
   - action: read
+    resource: "~/.local/share/opencode/opencode.db"
+    effect: deny
+  - action: read
+    resource: "*opencode.db*"
+    effect: deny
+  - action: read
     resource: "**/*.pem"
     effect: deny
   - action: read
@@ -119,9 +122,6 @@ permissions:
     effect: deny
   - action: read
     resource: "**/*.kdbx"
-    effect: deny
-  - action: read
-    resource: "**/*credentials*"
     effect: deny
   - action: read
     resource: "*Chrome*User Data*"
@@ -142,10 +142,34 @@ permissions:
     resource: "*mozilla/firefox*"
     effect: deny
   - action: read
-    resource: "*auth.json"
+    resource: "auth.json"
     effect: deny
   - action: read
-    resource: "*service.json"
+    resource: "*/auth.json"
+    effect: deny
+  - action: read
+    resource: "service.json"
+    effect: deny
+  - action: read
+    resource: "*/service.json"
+    effect: deny
+  - action: read
+    resource: "credentials"
+    effect: deny
+  - action: read
+    resource: "*/credentials"
+    effect: deny
+  - action: read
+    resource: "*credentials.json"
+    effect: deny
+  - action: read
+    resource: "*credentials.yaml"
+    effect: deny
+  - action: read
+    resource: "*credentials.yml"
+    effect: deny
+  - action: read
+    resource: "*credentials.env*"
     effect: deny
 ---
 

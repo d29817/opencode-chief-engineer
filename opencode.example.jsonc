@@ -1,8 +1,8 @@
 {
-  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.1 — Public Preview)
+  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.2 — Public Preview)
   //
   // IMPORTANT:
-  // 1. This file is an INACTIVE reference template for OpenCode V2 (e.g., opencode2).
+  // 1. This file is an INACTIVE reference template for OpenCode V2 (@opencode/cli 2.x: `opencode` / `opencode2`).
   //    OpenCode 1.x uses a different schema and will reject this template on startup.
   //    Copy or merge it into your global OpenCode config (%USERPROFILE%\.config\opencode\opencode.jsonc
   //    on Windows, or ~/.config/opencode/opencode.jsonc) after backing up any files you will modify.
@@ -38,9 +38,14 @@
       "effect": "allow"
     },
 
-    // Prompt before outbound web fetches to guard against silent data exfiltration after local reads.
+    // Prompt before outbound web fetches or web searches to guard against silent data/query exfiltration.
     {
       "action": "webfetch",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "websearch",
       "resource": "*",
       "effect": "ask"
     },
@@ -164,10 +169,24 @@
     },
 
     // MUST immediately follow read-only shell allows: require confirmation whenever output
-    // redirection (`>`) is present (e.g., `ls > .env` or `git status > src/main.py`).
+    // redirection (`>`) or PowerShell `Env:`/`env:` provider access is present (e.g., `ls > .env`,
+    // `git status > src/main.py`, `dir Env:`, `ls Env:`, `Get-ChildItem Env:`).
+    // Honest limitation: pure PowerShell expressions like `$env:KEY` contain no parsed command and
+    // cannot be intercepted by shell permission rules — never store secrets in the shell environment
+    // used to launch OpenCode.
     {
       "action": "shell",
       "resource": "*>*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Env:*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*env:*",
       "effect": "ask"
     },
 
@@ -635,9 +654,22 @@
       "resource": "~/.config/opencode/service.json",
       "effect": "deny"
     },
+    // Protect OpenCode V2 credential database (`opencode.db`). Note: `grep` permissions match
+    // search terms rather than file paths, so always deny any `external_directory` prompt
+    // requesting access to `~/.local/share/opencode`.
     {
       "action": "read",
       "resource": "~/.local/share/opencode/auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.local/share/opencode/opencode.db",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*opencode.db*",
       "effect": "deny"
     },
     {
@@ -876,6 +908,16 @@
     },
     {
       "action": "edit",
+      "resource": "~/.local/share/opencode/opencode.db",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*opencode.db*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
       "resource": "**/*.pem",
       "effect": "deny"
     },
@@ -1098,7 +1140,8 @@
     },
 
     // Explore is restricted to bounded read/grep/glob discovery (no shell, edit, network, or subagents).
-    // Note: read-path denies do not automatically restrict grep or glob across all files.
+    // Note: `grep` permissions match search terms rather than file paths, so always deny any
+    // `external_directory` prompt requesting access to `~/.local/share/opencode`.
     "explore": {
       "steps": 10,
       "permissions": [
@@ -1209,11 +1252,6 @@
         },
         {
           "action": "read",
-          "resource": "*credentials*",
-          "effect": "deny"
-        },
-        {
-          "action": "read",
           "resource": ".secrets/**",
           "effect": "deny"
         },
@@ -1279,6 +1317,16 @@
         },
         {
           "action": "read",
+          "resource": "~/.local/share/opencode/opencode.db",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*opencode.db*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
           "resource": "**/*.pem",
           "effect": "deny"
         },
@@ -1305,11 +1353,6 @@
         {
           "action": "read",
           "resource": "**/*.kdbx",
-          "effect": "deny"
-        },
-        {
-          "action": "read",
-          "resource": "**/*credentials*",
           "effect": "deny"
         },
         {
@@ -1344,12 +1387,52 @@
         },
         {
           "action": "read",
-          "resource": "*auth.json",
+          "resource": "auth.json",
           "effect": "deny"
         },
         {
           "action": "read",
-          "resource": "*service.json",
+          "resource": "*/auth.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "service.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*/service.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "credentials",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*/credentials",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*credentials.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*credentials.yaml",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*credentials.yml",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*credentials.env*",
           "effect": "deny"
         }
       ]
