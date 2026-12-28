@@ -590,6 +590,14 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "Global websearch:*:ask reopened by a later websearch allow rule"
     );
 
+    // Global execute (Code Mode) hard deny without later reopening to allow or ask
+    const executeDenyIdx = gp.findIndex(x => x.action === "execute" && x.resource === "*" && x.effect === "deny");
+    assert(executeDenyIdx !== -1, "Global permissions missing execute:*:deny");
+    assert(
+      !gp.slice(executeDenyIdx + 1).some(x => x.action === "execute" && x.effect !== "deny"),
+      "Global execute:*:deny reopened by a later execute allow/ask rule"
+    );
+
     // Global external_directory baseline and sensitive directory denies
     const extAskIdx = gp.findIndex(x => x.action === "external_directory" && x.resource === "*" && x.effect === "ask");
     assert(extAskIdx !== -1, "Global permissions missing external_directory:*:ask");
@@ -631,14 +639,12 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
 
     const redirAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*>*" && x.effect === "ask");
     assert(redirAskIdx > lastShellAllowIdx, "Global permissions missing shell '*>*' ask rule after all read-only shell allows");
-    const envUpperAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*Env:*" && x.effect === "ask");
-    assert(envUpperAskIdx > lastShellAllowIdx, "Global permissions missing shell '*Env:*' ask rule after all read-only shell allows");
-    const envLowerAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*env:*" && x.effect === "ask");
-    assert(envLowerAskIdx > lastShellAllowIdx, "Global permissions missing shell '*env:*' ask rule after all read-only shell allows");
-    const lastShellGuardAskIdx = Math.max(redirAskIdx, envUpperAskIdx, envLowerAskIdx);
+    const colonAskIdx = gp.findIndex(x => x.action === "shell" && x.resource === "*:*" && x.effect === "ask");
+    assert(colonAskIdx > lastShellAllowIdx, "Global permissions missing shell '*:*' ask rule after all read-only shell allows");
+    const lastShellGuardAskIdx = Math.max(redirAskIdx, colonAskIdx);
     assert(
-      !gp.slice(Math.min(redirAskIdx, envUpperAskIdx, envLowerAskIdx) + 1).some(x => x.action === "shell" && x.effect === "allow"),
-      "Global shell '*>*' / '*Env:*' / '*env:*' ask rules must not be followed by later shell allow rules"
+      !gp.slice(Math.min(redirAskIdx, colonAskIdx) + 1).some(x => x.action === "shell" && x.effect === "allow"),
+      "Global shell '*>*' / '*:*' ask rules must not be followed by later shell allow rules"
     );
 
     for (const catDeny of [
@@ -646,8 +652,12 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "diskpart*",
       "rm -rf /",
       "rm -rf /?",
+      "rm -rf / *",
       "rm -rf ~",
       "rm -rf ~/",
+      "rm -rf ~/?",
+      "rm -rf ~ *",
+      "rm -rf ~/ *",
       "*Remove-Item* C:\\",
       "*Remove-Item* C:\\ *",
       "*Remove-Item* C:\\?",
@@ -713,15 +723,33 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "*id_rsa*",
       "*id_ed25519*",
       "*id_ecdsa*",
+      "*.kdbx",
+      "**/*.kdbx",
+      ".secrets/**",
+      "~/.secrets/**",
+      "**/.secrets/**",
+      ".ssh/**",
+      "~/.ssh/**",
+      "**/.ssh/**",
+      ".aws/**",
       "~/.aws/**",
+      ".kube/**",
       "~/.kube/**",
+      ".npmrc",
       "~/.npmrc",
+      ".netrc",
       "~/.netrc",
       "~/.config/opencode/auth.json",
       "~/.config/opencode/service.json",
       "~/.local/share/opencode/auth.json",
       "~/.local/share/opencode/opencode.db",
       "*opencode.db*",
+      "*Chrome*User Data*",
+      "*Edge*User Data*",
+      "*Firefox*Profiles*",
+      "*Google/Chrome/*",
+      "*google-chrome*",
+      "*mozilla/firefox*",
     ];
     for (const pat of requiredSensitivePaths) {
       assert(hasRule(gp, "read", pat, "deny"), `Global missing read deny '${pat}'`);
@@ -743,6 +771,7 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     const pp = planObj.permissions;
     assertValidPermissionRuleArray(pp, "agents.plan.permissions");
     assertNoWildcardActionNonDeny(pp, "agents.plan.permissions");
+    assert(!pp.some(x => x.action === "execute" && x.effect !== "deny"), "agents.plan must not allow or ask execute");
     assert(!pp.some(x => x.action === "shell" && x.effect === "allow"), "agents.plan must not contain shell allow rules");
 
     const planExtSingleIdx = pp.findIndex(
@@ -918,6 +947,22 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     assert(
       /^Default user-facing language:/m.test(agentsTxt),
       "AGENTS.md: missing top-level 'Default user-facing language:' switch"
+    );
+
+    assert(
+      /^## 4\. Credentials, Privacy, and High-Risk Authorization$/m.test(agentsTxt),
+      "AGENTS.md: missing credentials and privacy guardrails section"
+    );
+    for (const marker of ["`service.json`", "`auth.json`", "`opencode.db`", "`.env*`"]) {
+      assert(agentsTxt.includes(marker), `AGENTS.md: missing credential protection marker ${marker}`);
+    }
+    assert(
+      /Never read, echo, copy, request, upload, archive, or log\b/i.test(agentsTxt),
+      "AGENTS.md: missing explicit prohibition against reading or echoing credentials"
+    );
+    assert(
+      /Cross-tool isolation/i.test(agentsTxt),
+      "AGENTS.md: missing cross-tool credential isolation guardrail"
     );
 
     const enHandoffHeadings = [
