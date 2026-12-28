@@ -1,5 +1,5 @@
 {
-  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.4 — Public Preview)
+  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.5 — Public Preview)
   //
   // IMPORTANT:
   // 1. This file is an INACTIVE reference template for OpenCode V2 (@opencode/cli 2.x: `opencode` / `opencode2`).
@@ -52,9 +52,11 @@
 
     // OpenCode 2.x exposes `execute` (Code Mode) by default, and when `execute` is disabled,
     // OpenCode 2.6.7 splits internal session, worktree, and scheduled automation capabilities out
-    // into standalone tools (`opencode_session_*`, `opencode_worktree_*`, `automation_*`). All four
-    // must be denied together so Plan cannot spawn a Build session with zero confirmation prompts
-    // to bypass its read-only lock or rewrite global config.
+    // into standalone tools (`opencode_session_*`, `opencode_worktree_*`, `automation_*`). Keep all
+    // four denied together to block zero-prompt spawned-Build bypasses: in 2.6.7, `execute`,
+    // `opencode_session_*`, and `automation_*` are removed completely, whereas `opencode_worktree_remove`
+    // remains in the tool list and evaluates against `edit` permissions (blocked in Plan by `edit:*:deny`,
+    // and guarded in Build by the standard OpenCode worktree `edit` denies below).
     {
       "action": "execute",
       "resource": "*",
@@ -980,6 +982,20 @@
       "resource": "*opencode.db*",
       "effect": "deny"
     },
+    // Guard standard OpenCode worktree directories in Build (`opencode_worktree_remove` remains
+    // visible in OpenCode 2.6.7 and checks `edit` permissions; covers default home and custom
+    // `XDG_DATA_HOME` / cross-platform layouts). If you manually register Git worktrees under
+    // another custom path, add a separate `edit: deny` rule for that directory.
+    {
+      "action": "edit",
+      "resource": "~/.local/share/opencode/worktree/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/opencode/worktree/**",
+      "effect": "deny"
+    },
     {
       "action": "edit",
       "resource": "**/*.pem",
@@ -1047,6 +1063,9 @@
     // (including nested archive/<slug>/ folders) only upon explicit user request or /save-progress.
     // Explicit edit:*:deny prevents a pre-existing global edit allow from letting Plan mutate code.
     "plan": {
+      // Agent-level permissions override global permissions (`last-match-wins`): when merging an
+      // existing config, if any pre-existing user global `deny` would be overridden by `allow`/`ask`
+      // rules in this agent layer, append those affected `deny` rules to the end of this list too.
       "permissions": [
         {
           "action": "external_directory",
@@ -1208,6 +1227,9 @@
     // `external_directory` prompt requesting access to `~/.local/share/opencode`.
     "explore": {
       "steps": 10,
+      // Agent-level permissions override global permissions (`last-match-wins`): when merging an
+      // existing config, if any pre-existing user global `deny` would be overridden by `allow`/`ask`
+      // rules in this agent layer, append those affected `deny` rules to the end of this list too.
       "permissions": [
         {
           "action": "*",

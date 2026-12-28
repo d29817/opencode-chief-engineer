@@ -713,6 +713,19 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       const eAskIdx = gp.findIndex(x => x.action === "edit" && x.resource === amb && x.effect === "ask");
       assert(eAskIdx !== -1 && eAskIdx < firstEditDenyIdx, `Global edit '${amb}' must be ask before explicit denies`);
     }
+    const requiredWorktreeEditDenies = [
+      "~/.local/share/opencode/worktree/**",
+      "**/opencode/worktree/**",
+    ];
+    for (const wtPat of requiredWorktreeEditDenies) {
+      const wtDenyIdx = gp.findIndex(x => x.action === "edit" && x.resource === wtPat && x.effect === "deny");
+      assert(wtDenyIdx !== -1, `Global permissions missing worktree edit deny '${wtPat}'`);
+      const reopened = gp.slice(wtDenyIdx + 1).find(x => (x.action === "edit" || x.action === "*") && x.effect !== "deny");
+      assert(
+        !reopened,
+        `Global worktree edit deny '${wtPat}' reopened by a later edit rule (${reopened?.action}:${reopened?.resource}:${reopened?.effect})`
+      );
+    }
     for (let i = firstEditDenyIdx; i < gp.length; i++) {
       if (gp[i].action === "edit" && gp[i].effect !== "deny") {
         assert(
