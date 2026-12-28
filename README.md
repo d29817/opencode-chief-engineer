@@ -337,6 +337,12 @@ For maintainers and contributors: this repository enforces a strict default-deny
 
 ---
 
+## How This Project Was Built
+
+This project was developed through a **human-directed, AI-implemented** collaboration. As a non-programmer maintainer, the author defined the real-world engineering pain points, established the workflow boundaries, ran hands-on acceptance checks, and made all final product decisions, while multiple AI agents collaborated to draft and refine most of the rulebook prose, static validation scripts, independent cross-reviews, and bilingual documentation. In practice, this repository itself is an end-to-end demonstration of the workflow operating on a real project. As with any open-source configuration or script, all rules and checks should ultimately be judged by real-world testing and community review.
+
+---
+
 ## 10. License
 
 Released under the **MIT License**. See [LICENSE](LICENSE) for full license text and warranty disclaimer.
