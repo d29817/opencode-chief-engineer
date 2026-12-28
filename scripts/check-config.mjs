@@ -590,13 +590,24 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       "Global websearch:*:ask reopened by a later websearch allow rule"
     );
 
-    // Global execute (Code Mode) hard deny without later reopening to allow or ask
-    const executeDenyIdx = gp.findIndex(x => x.action === "execute" && x.resource === "*" && x.effect === "deny");
-    assert(executeDenyIdx !== -1, "Global permissions missing execute:*:deny");
-    assert(
-      !gp.slice(executeDenyIdx + 1).some(x => x.action === "execute" && x.effect !== "deny"),
-      "Global execute:*:deny reopened by a later execute allow/ask rule"
-    );
+    // Global execute (Code Mode) and 2.6.7 standalone session/worktree/automation hard denies
+    // without later reopening to allow or ask
+    const requiredGlobalToolDenies = [
+      "execute",
+      "opencode_session_*",
+      "opencode_worktree_*",
+      "automation_*",
+    ];
+    const matchesDeniedToolAction = (candidate, pattern) =>
+      candidate === pattern || (pattern.endsWith("_*") && candidate.startsWith(pattern.slice(0, -1)));
+    for (const deniedAct of requiredGlobalToolDenies) {
+      const denyIdx = gp.findIndex(x => x.action === deniedAct && x.resource === "*" && x.effect === "deny");
+      assert(denyIdx !== -1, `Global permissions missing ${deniedAct}:*:deny`);
+      assert(
+        !gp.slice(denyIdx + 1).some(x => matchesDeniedToolAction(x.action, deniedAct) && x.effect !== "deny"),
+        `Global ${deniedAct}:*:deny reopened by a later allow/ask rule`
+      );
+    }
 
     // Global external_directory baseline and sensitive directory denies
     const extAskIdx = gp.findIndex(x => x.action === "external_directory" && x.resource === "*" && x.effect === "ask");
@@ -771,7 +782,12 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     const pp = planObj.permissions;
     assertValidPermissionRuleArray(pp, "agents.plan.permissions");
     assertNoWildcardActionNonDeny(pp, "agents.plan.permissions");
-    assert(!pp.some(x => x.action === "execute" && x.effect !== "deny"), "agents.plan must not allow or ask execute");
+    for (const deniedAct of requiredGlobalToolDenies) {
+      assert(
+        !pp.some(x => matchesDeniedToolAction(x.action, deniedAct) && x.effect !== "deny"),
+        `agents.plan must not allow or ask ${deniedAct}`
+      );
+    }
     assert(!pp.some(x => x.action === "shell" && x.effect === "allow"), "agents.plan must not contain shell allow rules");
 
     const planExtSingleIdx = pp.findIndex(
@@ -963,6 +979,18 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     assert(
       /Cross-tool isolation/i.test(agentsTxt),
       "AGENTS.md: missing cross-tool credential isolation guardrail"
+    );
+
+    assert(
+      /^## 5\. Hard Denials vs\. Ordinary Missing Files$/m.test(agentsTxt),
+      "AGENTS.md: missing hard-denial stop-rule section"
+    );
+    for (const marker of ["`permission.rejected`", "`EPERM`", "`EACCES`"]) {
+      assert(agentsTxt.includes(marker), `AGENTS.md: missing hard-denial marker ${marker}`);
+    }
+    assert(
+      /immediately stop ALL subsequent tool calls in that turn/i.test(agentsTxt),
+      "AGENTS.md: missing immediate-stop rule after a true hard denial"
     );
 
     const enHandoffHeadings = [
