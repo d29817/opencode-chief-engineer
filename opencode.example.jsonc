@@ -1,0 +1,1029 @@
+{
+  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.0 — Public Preview)
+  //
+  // IMPORTANT:
+  // 1. This file is an INACTIVE reference template. Copy or carefully merge it into your
+  //    global OpenCode configuration (%USERPROFILE%\.config\opencode\opencode.jsonc on Windows,
+  //    or ~/.config/opencode/opencode.jsonc) after backing up any existing settings.
+  // 2. No Provider, API key, or default model is pinned here. Connect and choose your own
+  //    supported models through your normal OpenCode setup. Never store secrets in committed files.
+  // 3. OpenCode V2 evaluates permission rules in array order: LATER matching rules override
+  //    earlier rules. Keep broad defaults first and restrictive ask/deny rules after allowances.
+  // 4. Tool permissions are helpful guardrails, NOT an operating-system sandbox. Read-path
+  //    denies alone do not isolate grep, glob, or shell execution, and shell wildcard patterns
+  //    do not parse full shell syntax.
+  "$schema": "https://opencode.ai/config.json",
+
+  // Prevent accidental external sharing of engineering conversations by default.
+  "share": "disabled",
+
+  // Disable experimental remote server pairing by default.
+  "policies": [
+    {
+      "action": "experimental.server.pair",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+
+  "permissions": [
+    // Baseline read/search access inside the active project workspace.
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "glob",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "grep",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "list",
+      "resource": "*",
+      "effect": "allow"
+    },
+
+    // Prompt before accessing directories outside the active project workspace,
+    // and explicitly block known sensitive external locations and secret filenames.
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.secrets*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.ssh*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*Chrome*User Data*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*Edge*User Data*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*Firefox*Profiles*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*.kdbx",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*credentials*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*service.json",
+      "effect": "deny"
+    },
+
+    // Conservative shell baseline for first-time users: ask before running commands
+    // (including interpreters, package managers, build scripts, and mutating commands).
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
+
+    // Narrow read-only inspection helpers allowed prior to explicit high-impact ask/deny rules.
+    // Exact no-arg forms are used for git diff/log/branch so parameterized flags (e.g., branch -D/-m
+    // or diff/log --output=...) fall back to the conservative shell "*" -> "ask" baseline.
+    {
+      "action": "shell",
+      "resource": "ls*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "dir*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Get-ChildItem*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git status*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git diff",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git log",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git branch",
+      "effect": "allow"
+    },
+
+    // Explicit confirmation for interpreters, package installation, project scripts,
+    // remote/network operations, recursive deletion, privilege elevation, and registry edits.
+    {
+      "action": "shell",
+      "resource": "python *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "py *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "node *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm install",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm install *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm install -g*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm run *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm test*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "pip install *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "winget *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "choco *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "scoop *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git push*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git reset --hard*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git clean -fd*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -fr *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Remove-Item*-Recurse*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*del /s /q*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*rmdir /s /q*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "curl *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Invoke-WebRequest*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Invoke-RestMethod*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "scp *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "ssh *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*runas *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Start-Process*-Verb RunAs*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*sudo *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "reg add*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "reg delete*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Set-ItemProperty*HKLM:*",
+      "effect": "ask"
+    },
+
+    // Hard deny for catastrophic disk formatting and root/system-drive destruction.
+    // Placed after all shell allow/ask rules so later rules never reopen them.
+    {
+      "action": "shell",
+      "resource": "format *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "diskpart*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf /",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf /*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf ~*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*Remove-Item*C:\\*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rd /s /q C:\\*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*rmdir /s /q C:\\*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*del /f /s /q C:\\*",
+      "effect": "deny"
+    },
+
+    // Sensitive file read protections (allowing only secret-free *.env.example templates).
+    {
+      "action": "read",
+      "resource": ".env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.kdbx",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*credentials*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "~/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*.kdbx",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/*credentials*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*Chrome*User Data*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*Edge*User Data*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*Firefox*Profiles*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*service.json",
+      "effect": "deny"
+    },
+
+    // Sensitive file edit protections.
+    {
+      "action": "edit",
+      "resource": ".env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.kdbx",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*credentials*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "~/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*.kdbx",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/*credentials*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*Chrome*User Data*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*Edge*User Data*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*Firefox*Profiles*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*service.json",
+      "effect": "deny"
+    }
+  ],
+
+  "agents": {
+    // Plan reads workspace evidence and maintains external project memory in ~/.opencode/plan/
+    // only upon explicit user request or /save-progress. Built-in Plan workspace-edit limits remain intact.
+    "plan": {
+      "permissions": [
+        {
+          "action": "external_directory",
+          "resource": "~/.opencode/plan/*",
+          "effect": "allow"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.secrets*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.ssh*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*Chrome*User Data*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*Edge*User Data*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*Firefox*Profiles*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.env",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.env.*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.pem",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.key",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*id_rsa*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*id_ed25519*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*.kdbx",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*credentials*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*auth.json",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "*service.json",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python *",
+          "effect": "ask"
+        },
+        {
+          "action": "shell",
+          "resource": "py *",
+          "effect": "ask"
+        },
+        {
+          "action": "shell",
+          "resource": "node *",
+          "effect": "ask"
+        },
+        {
+          "action": "shell",
+          "resource": "npm install",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "npm install *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "npm run *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "npm test*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "pip install *",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "red-team",
+          "effect": "allow"
+        }
+      ]
+    },
+
+    // Explore is restricted to bounded read/grep/glob discovery (no shell, edit, network, or subagents).
+    // Note: read-path denies do not automatically restrict grep or glob across all files.
+    "explore": {
+      "steps": 10,
+      "permissions": [
+        {
+          "action": "*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "grep",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "glob",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "read",
+          "resource": "*.env",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*.env.*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/.env",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/.env.*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*.env",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*.env.*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*.env.example",
+          "effect": "allow"
+        },
+        {
+          "action": "read",
+          "resource": "*.pem",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*.key",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*id_rsa*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*id_ed25519*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*.kdbx",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*credentials*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": ".secrets/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.secrets/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/.secrets/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": ".ssh/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "~/.ssh/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/.ssh/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*.pem",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*.key",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*id_rsa*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*id_ed25519*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*.kdbx",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/*credentials*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*Chrome*User Data*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*Edge*User Data*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*Firefox*Profiles*",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*auth.json",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "*service.json",
+          "effect": "deny"
+        }
+      ]
+    }
+  }
+}

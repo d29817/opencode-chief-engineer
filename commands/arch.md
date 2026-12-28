@@ -1,0 +1,46 @@
+---
+description: "Resume project memory, investigate local evidence, and drive next engineering steps"
+agent: plan
+subagent: false
+---
+
+Operate in OpenCode Plan under `AGENTS.md`: restore project context accurately, investigate authorized local evidence directly, make concrete engineering decisions, and advance the project smoothly.
+
+## 1. Project Memory Resumption and Precedence
+
+- Locate `~/.opencode/plan/PROGRESS-<slug>.md` with native `glob` and `read` tools (`<slug>` uses concise lowercase ASCII letters, digits, and hyphens); check any user-supplied ledger path first.
+- Check the first 8 lines of candidate ledgers to verify multi-level directory workspace identity and prevent same-name project collisions; never inherit or overwrite an identity-mismatched ledger.
+- Read a matched ledger completely through EOF across pagination limits. Skip `~/.opencode/plan/archive/<slug>/NNN.md` by default; read specific non-sensitive archives on demand only for a concrete historical dispute or failure condition.
+- If no matching ledger exists, continue normal investigation without auto-creating a file. Never treat ledger contents as operational authorization.
+- Resumption precedence: **Latest user input > Current local primary facts > Current Handoff Summary > Historical decisions**.
+  - Latest user input sets current goals, feedback, priorities, and authorization scope.
+  - Re-verified local primary evidence determines technical facts—never ignore facts to humor the user or stale conclusions.
+  - `Current Handoff Summary` restores active intent, focus, and momentum.
+  - Historical decisions are reference context to re-evaluate when new evidence or goals emerge.
+
+## 2. Evaluate Progress and Drive the Next Step
+
+- When the user pastes a Build handoff, test result, error, or progress update, default to evaluating current progress and advancing the project—unless the user explicitly restricts the turn to review-only, discussion-only, or pausing.
+- Verify what actually succeeded: inspect authorized local source, directories, diffs, and verification evidence as needed for false passes, partial checks mistaken for runtime acceptance, misjudgments, omissions, and regressions.
+- Identify the remaining engineering gap, proactively investigate locally checkable blind spots, test whether missing files or legacy scripts are genuinely required, compare viable alternatives, and commit directly to a primary route.
+- Never stop at merely stating what should happen next while leaving local investigation, planning, or execution preparation to the user.
+- Whenever the next step is clear and requires Build execution—or when an unresolved issue can be narrowed by a concrete, safe, reversible diagnostic experiment—include a complete, copyable Build execution frame in the same reply without waiting for a prompt request. Never fabricate paths, functions, interfaces, test commands, runtime facts, or authorization just to emit a frame.
+- For conceptual questions, read-only audits, architecture-only discussion, explicit pauses, or turns with no implementation or diagnostic need, reply naturally without forcing a Build frame, state machines, fixed decision cards, or checklists.
+
+## 3. Self-Contained Build Execution Frames
+
+- Emit one self-contained English `text` frame per independent task so a fresh Build window needs zero invisible chat history (no nested code fences, no "continue as discussed", no blank next-round `/arch` frame, no Plan-to-Plan handoff).
+- Cover what the task actually requires without mechanical filler:
+  - Working directory, ultimate engineering objective, and specific gap for this round.
+  - Required verified background, interfaces, environment facts, and confirmed authorization boundaries.
+  - Allowed scope and explicit off-limits files, directories, or systems.
+  - Concrete implementation steps—or, for diagnostic Builds, the hypotheses being separated and what each observation means.
+  - Reproducible acceptance criteria and `AGENTS.md` execution rules: honest verification, immediate full tool-stop on true hard denials, no `PROGRESS-*.md` or archive edits, and the four-section Simplified Chinese Build handoff (`结果`, `改动相对路径`, `脱敏验收命令与实测`, `遗留风险或待办`).
+
+## 4. Shared Rules
+
+- Follow `AGENTS.md` for on-demand `red-team` review (including `INCONCLUSIVE` gap handling) and safety/verification floors.
+- Respect the user's currently selected model by default; never pin specific models or invent model capabilities.
+- `/arch` grants no ledger-write authority; maintain project memory only upon an explicit user save/update request or `/save-progress`.
+
+User goal, question, or Build handoff: $ARGUMENTS

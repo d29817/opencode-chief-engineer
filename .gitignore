@@ -1,0 +1,20 @@
+# Strict default-deny allowlist for OpenCode Chief Engineer.
+# Contributors adding new distribution files must review and update BOTH
+# this explicit allowlist and RELEASE_MANIFEST in scripts/check-config.mjs.
+# Never use ignore rules as a substitute for reviewing staged or tracked content.
+
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/AGENTS.md
+!/opencode.example.jsonc
+!/commands/
+!/agents/
+!/scripts/
+!/commands/arch.md
+!/commands/progress.md
+!/commands/save-progress.md
+!/agents/red-team.md
+!/scripts/check-config.mjs
