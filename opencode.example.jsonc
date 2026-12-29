@@ -1,5 +1,5 @@
 {
-  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.5 — Public Preview)
+  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.1.6 — Public Preview)
   //
   // IMPORTANT:
   // 1. This file is an INACTIVE reference template for OpenCode V2 (@opencode/cli 2.x: `opencode` / `opencode2`).
@@ -662,12 +662,22 @@
     },
     {
       "action": "read",
+      "resource": "**/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
       "resource": ".kube/**",
       "effect": "deny"
     },
     {
       "action": "read",
       "resource": "~/.kube/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.kube/**",
       "effect": "deny"
     },
     {
@@ -682,12 +692,22 @@
     },
     {
       "action": "read",
+      "resource": "**/.npmrc",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
       "resource": ".netrc",
       "effect": "deny"
     },
     {
       "action": "read",
       "resource": "~/.netrc",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.netrc",
       "effect": "deny"
     },
     {
@@ -929,12 +949,22 @@
     },
     {
       "action": "edit",
+      "resource": "**/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
       "resource": ".kube/**",
       "effect": "deny"
     },
     {
       "action": "edit",
       "resource": "~/.kube/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.kube/**",
       "effect": "deny"
     },
     {
@@ -949,12 +979,22 @@
     },
     {
       "action": "edit",
+      "resource": "**/.npmrc",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
       "resource": ".netrc",
       "effect": "deny"
     },
     {
       "action": "edit",
       "resource": "~/.netrc",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/.netrc",
       "effect": "deny"
     },
     {
@@ -1378,12 +1418,22 @@
         },
         {
           "action": "read",
+          "resource": "**/.aws/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
           "resource": ".kube/**",
           "effect": "deny"
         },
         {
           "action": "read",
           "resource": "~/.kube/**",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/.kube/**",
           "effect": "deny"
         },
         {
@@ -1398,12 +1448,22 @@
         },
         {
           "action": "read",
+          "resource": "**/.npmrc",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
           "resource": ".netrc",
           "effect": "deny"
         },
         {
           "action": "read",
           "resource": "~/.netrc",
+          "effect": "deny"
+        },
+        {
+          "action": "read",
+          "resource": "**/.netrc",
           "effect": "deny"
         },
         {

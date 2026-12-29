@@ -79,16 +79,40 @@ permissions:
     resource: "**/.ssh/**"
     effect: deny
   - action: read
+    resource: ".aws/**"
+    effect: deny
+  - action: read
     resource: "~/.aws/**"
+    effect: deny
+  - action: read
+    resource: "**/.aws/**"
+    effect: deny
+  - action: read
+    resource: ".kube/**"
     effect: deny
   - action: read
     resource: "~/.kube/**"
     effect: deny
   - action: read
+    resource: "**/.kube/**"
+    effect: deny
+  - action: read
+    resource: ".npmrc"
+    effect: deny
+  - action: read
     resource: "~/.npmrc"
     effect: deny
   - action: read
+    resource: "**/.npmrc"
+    effect: deny
+  - action: read
+    resource: ".netrc"
+    effect: deny
+  - action: read
     resource: "~/.netrc"
+    effect: deny
+  - action: read
+    resource: "**/.netrc"
     effect: deny
   - action: read
     resource: "~/.config/opencode/auth.json"
