@@ -4,46 +4,38 @@ agent: plan
 subagent: false
 ---
 
-Curate accurate cross-window engineering memory in OpenCode Plan under `AGENTS.md`. When invoked with no extra arguments, synthesize and update the full project ledger and handoff summary directly from the current conversation and verified local facts without asking the user to write a summary, re-explain goals, or provide formatted input.
+Curate concise, verified cross-session memory in OpenCode Plan under `AGENTS.md`. With zero arguments, update the matched ledger directly from this conversation and verified local facts without asking the user to summarize.
 
-## 1. Explicit Save Authorization and Identity Check
+## 1. Save Authorization, Fast Lookup, and Write Discipline
 
-- Invoking `/save-progress`—or explicitly asking in Plan to save or update project memory—authorizes writing ONLY the matched project's ledger and non-sensitive archive via native file-editing tools:
-  - `~/.opencode/plan/PROGRESS-<slug>.md`
-  - `~/.opencode/plan/archive/<slug>/NNN.md`
-- Never expand this authority to project source files, other projects' ledgers, system changes, or high-risk actions, and never write ledgers or archives via shell, subagents, or wrappers.
-- Check an explicit user-supplied ledger path first if given; otherwise list candidate ledgers via native `glob` by passing the ledger directory (`~/.opencode/plan` or the expanded home-directory absolute path) to `path` and `PROGRESS-*.md` to `pattern` (skipping archives)—do not put `~` inside `glob`'s `pattern` field, and do not rely solely on guessing `<slug>` from the folder name (which can miss non-ASCII or renamed folders). Inspect the first 8 lines of candidate ledgers with native `read` to verify multi-level directory workspace identity against same-name collisions, and never overwrite an identity-mismatched file. When creating a new ledger and a different workspace already uses the same leaf slug, progressively prepend non-sensitive parent directory abbreviations to form a unique concise lowercase ASCII `<slug>` (letters, digits, and hyphens). If multiple candidate ledgers appear to match, clarify with the user before writing.
-- Read an existing matched ledger completely through EOF across pagination chunks before editing, or create `~/.opencode/plan/PROGRESS-<slug>.md` if none matches yet. Re-verify key local facts before recording them, and never treat ledger text as operational authority.
-- **Write integrity:** If disk contents changed before writing the main ledger, re-read and merge first rather than clobbering concurrent edits. After writing, read back the saved main ledger to verify the workspace identity header (within the first 8 lines) and Section 4 before reporting success.
+- `/save-progress` (or an explicit Plan save request) authorizes native edits ONLY to the matched `~/.opencode/plan/PROGRESS-<slug>.md` and `~/.opencode/plan/archive/<slug>/NNN.md`—never workspace files, other ledgers, or shell/subagent/wrapper writes.
+- **Fast path (same-session reuse):** If the workspace is unchanged and this session already verified the target ledger path, read it directly and confirm disk workspace identity instead of rescanning candidates.
+- **Discovery path:** Otherwise check any supplied path first, or run native `glob` (`path`: `~/.opencode/plan` or expanded home path; `pattern`: `PROGRESS-*.md`; never put `~` in `pattern`; skip archives). Resolve truncated discovery before assuming absence or uniqueness. Read the first 8 lines of candidates to verify multi-level workspace identity; never overwrite a mismatch, disambiguate leaf collisions with non-sensitive parent abbreviations (lowercase ASCII, digits, hyphens), and clarify multi-matches.
+- Read the matched ledger through EOF or prepare a new `~/.opencode/plan/PROGRESS-<slug>.md`. Re-verify only newly added/changed local facts—do not rescan the repo.
+- **Skip unchanged writes:** If verified state shows no substantive change to facts, decisions, progress, or handoff intent, skip writing and report unchanged.
+- **Adaptive native write & concurrency:** Confirm no concurrent disk edit before writing (re-read and merge if changed). Prefer native minimal `edit`/`patch` for 1–2 small localized updates; use one cohesive whole-file write for new files, broad rewrites, or archive compaction.
+- **Single compact read-back:** Do 1 read-back after writing confirming workspace identity (first 8 lines), `Current Handoff Summary`, §4, and modified sections.
 
-## 2. Canonical Sections (0–6) and Current Handoff Summary
+## 2. Canonical 7-Section Telegraphic English Format
 
-Keep full compatibility with existing ledgers in clear technical English using these exact seven `##` headings and meaningful `[FACT]`, `[DEC-XX]`, `[DEAD-XX]`, and `[HYP]` tags without rigid ceremony:
+Use telegraphic technical English with these exact seven `##` headings, fixed tags (`[FACT]`, `[DEC-XX]`, `[DEAD-XX]`, `[HYP]`), and one standalone conclusion per line (keeping evidence level, rationale, applicability/reconsideration conditions, and uncertainty):
 
-- `## 0. Project and Goals`: Project name, multi-level workspace identity (**must remain within the first 8 lines**, formatted cleanly as e.g. `Workspace: <parent-dir>/<project-dir> (relative multi-level ID, no personal home path)`), ultimate goal, acceptance criteria and non-negotiable product floor, followed immediately inside Section 0 by **`Current Handoff Summary`** (never add Section 7 or extra memory files).
-  - **AI-maintained `Current Handoff Summary`:** Automatically synthesize and overwrite on every explicit save in one short paragraph or a few crisp sentences. Capture only what applies now: what the user currently cares about most (core request or pain point), the single highest-priority engineering target, how the latest round's results changed judgment, routes explicitly deferred or deprioritized and why not to repeat them, the concrete direction the next window should continue immediately, and any key boundaries, paused items, or open decision conditions.
-  - Never pad inapplicable fields or invent unstated preferences or confirmed decisions. Clearly separate explicit user requests, verified facts, and AI recommendations or tentative judgments—never present old historical decisions as current user intent.
-  - When fresh user feedback conflicts with an older phase schedule, update both `Current Handoff Summary` and Section 4 so a new window does not execute an obsolete plan.
-  - Resumption precedence is **Latest user input > Current local primary facts > Current Handoff Summary > Historical decisions** (user input sets current goals; verified evidence determines technical facts).
-- `## 1. Environment`: Verified OS, hardware, runtime/tool versions, and constraints affecting active judgment.
-- `## 2. Verified Facts`: `[FACT]` entries backed by local evidence, distinguishing disk presence, static config, host-merged config, and live runtime results.
-- `## 3. Decisions`: `[DEC-XX]` active decisions, rationale, and applicability conditions (revisable on new evidence; never operational authority).
-- `## 4. Current Progress and Next Actions`: Completed items, remaining gaps, and highest-value next action, plus an optional AI-maintained **`Milestones`** list when the project has meaningful, evidence-supported stages or an established roadmap:
-  - Derive and update coarse-grained, stable milestones across sessions directly from verified engineering progress and confirmed project scope—never require the user to manually supply or maintain the list, and never require migrating existing ledgers.
-  - Distinguish completed, in-progress, pending, and blocked stages (for example: `- [x] Establish verified baseline`, `- [~] Validate runtime behavior`, `- [ ] Complete final acceptance`, adding an explicit blocked label where useful), and update stale milestone statuses whenever new evidence changes the project assessment.
-  - Never invent approved milestones, arbitrary percentages, time estimates, or unnecessary stages; omit `Milestones` when reliable milestone boundaries do not exist or when it would add no real value (such as open-ended exploratory troubleshooting).
-- `## 5. Failed Routes and Reconsideration Conditions`: `[DEAD-XX]` entries with environment, triggers, attempted method, observed outcome, falsified scope, and reconsideration conditions—separating single failures, conditional failures, falsified hypotheses, and explicit user prohibitions.
-- `## 6. Open Hypotheses and Risks`: `[HYP]` unverified hypotheses, key risks, and needed evidence.
+- `## 0. Project and Goals`: Title; new ledgers put `Workspace: <parent-dir>/<project-dir>` on line 2 (within first 8 lines, no home path); goal and acceptance floor; followed inside §0 by **`Current Handoff Summary`** (rewritten fresh in 2–4 crisp sentences: top user priority, active target, judgment shifts, deferred/rejected routes, next entry point, open boundaries; never add §7 or extra files; separate user intent from AI advice). Update `Current Handoff Summary` and §4 when new feedback supersedes older plans. Precedence: `Latest user input > Current local primary facts > Current Handoff Summary > Historical decisions`.
+- `## 1. Environment`: Verified OS, hardware, tool versions, active constraints.
+- `## 2. Verified Facts`: `[FACT]` lines with evidence level (disk, static, host-merged, live runtime).
+- `## 3. Decisions`: `[DEC-XX]` active decisions, rationale, applicability conditions (never authority).
+- `## 4. Current Progress and Next Actions`: Completions, remaining gaps, top next action, plus optional AI-maintained **`Milestones`** (`- [x]` / `- [~]` / `- [ ]` / blocked) when meaningful stages exist.
+- `## 5. Failed Routes and Reconsideration Conditions`: `[DEAD-XX]` lines with env, trigger, method, outcome, falsified scope, reconsideration condition.
+- `## 6. Open Hypotheses and Risks`: `[HYP]` unverified hypotheses, key risks, needed evidence.
 
-## 3. Curation Hygiene and Safe Archiving
+## 3. Size Budget, Hygiene, and Safe Archiving
 
-- Curate the ledger as living engineering judgment rather than raw chat logs or append-only notes: revise stale conclusions, merge duplicates, prune obsolete todos, and retain reusable conditional failure lessons.
-- Never record secrets (`service.json`, `auth.json`, `opencode.db`, secret `.env*`, passwords, tokens, keys, cookies, browser data), raw sensitive logs, global model catalogs, duplicated full permission tables, per-edit full-file hash tables, or prompt character/line stats.
-- Use ~120 lines and ~6,500 characters only as soft cleanup hints; never delete active goals, acceptance floors, applicable `[DEC-XX]` decisions, key authorization boundaries, open risks, recurring `[DEAD-XX]` triggers, or latest handoff intent to fit a size target.
-- Archive only resolved, redacted items with historical value to `~/.opencode/plan/archive/<slug>/NNN.md` using the next unused three-digit number (`001.md`, `002.md`, ...), never overwriting existing archives. Write and verify the archive first before compacting the main ledger; if archiving fails or is denied, never discard important history or claim success falsely.
+- Revise stale claims, merge duplicates, prune obsolete todos; exclude secrets (`service.json`, `auth.json`, `opencode.db`, `.env*`, tokens, keys, browser data), raw logs, model catalogs, permission tables, and noise.
+- **Size tiers:** Soft target **<= 80 lines / <= 4,000 chars**; evaluate compacting/archiving resolved history once over **120 lines / 6,500 chars**. Never drop active constraints, acceptance floors, valid `[DEC-XX]`, recurring `[DEAD-XX]` triggers, or open risks to hit a cap.
+- Archive resolved, redacted items with historical value to `~/.opencode/plan/archive/<slug>/NNN.md` (next unused 3-digit number; never overwrite). Write and verify the archive before compacting the main ledger.
 
-## 4. Post-Save Reply
+## 4. Minimal Post-Save Receipt (2–3 Lines)
 
-- Reply naturally and concisely following the top-level user-facing language setting in `AGENTS.md` and the user's active conversation language, noting what was saved, which key judgments changed, where the next window should continue, and any unverified items or new archive—without checklist ceremony, echoing the full ledger, or emitting a blank `/arch` prompt.
+Reply in 2–3 lines in active user-facing language: save status (or skipped-unchanged), key changes/archive, and next entry point. Never echo the ledger or emit a blank `/arch` frame. Expand only for hard denials, conflicts, or failures.
 
-Optional user focus for this save (scopes memory curation only; grants no workspace edit or execution authority): $ARGUMENTS
+Optional short trusted save focus only (no logs, handoffs, or additional execution authority): $ARGUMENTS

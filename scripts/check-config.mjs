@@ -935,9 +935,23 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
       );
     }
 
-    // Red-team restrictions
-    assertRedTeamFrontmatter(extractFrontmatter(readUtf8("agents/red-team.md")));
-    return "Selected static permission declarations & rule order checked (Global, Plan, Explore, Red-Team)";
+    // Red-team restrictions & A3 cross-subagent read-rule parity (exact content & order)
+    const rtRules = assertRedTeamFrontmatter(extractFrontmatter(readUtf8("agents/red-team.md")));
+    const expReadRules = ep.filter(r => r.action === "read");
+    const rtReadRules = rtRules.filter(r => r.action === "read");
+    assert(
+      expReadRules.length === rtReadRules.length,
+      `Subagent read-rule parity mismatch: agents.explore has ${expReadRules.length} read rules, agents/red-team.md has ${rtReadRules.length}`
+    );
+    for (let i = 0; i < expReadRules.length; i++) {
+      const e = expReadRules[i];
+      const r = rtReadRules[i];
+      assert(
+        e.action === r.action && e.resource === r.resource && e.effect === r.effect,
+        `Subagent read-rule parity mismatch at read index ${i}: explore=${e.resource}:${e.effect} vs red-team=${r.resource}:${r.effect}`
+      );
+    }
+    return "Selected static permission declarations, rule order & explore/red-team read parity checked (Global, Plan, Explore, Red-Team)";
   });
 
   check("4. Workflow & Memory Contract", () => {
@@ -945,6 +959,12 @@ export function runValidation(root = defaultRoot, logger = console, overrides = 
     const archTxt = readUtf8("commands/arch.md").replace(/\r\n/g, "\n");
     const progressTxt = readUtf8("commands/progress.md").replace(/\r\n/g, "\n");
     const saveTxt = readUtf8("commands/save-progress.md").replace(/\r\n/g, "\n");
+
+    assert(
+      !/Build handoff\s*:\s*\$ARGUMENTS/i.test(archTxt) &&
+        !/\bhandoff\b[^\n]*\$ARGUMENTS/i.test(archTxt),
+      "commands/arch.md: must not invite pasting Build handoffs into $ARGUMENTS"
+    );
 
     const canonicalSections = [
       "## 0. Project and Goals",
