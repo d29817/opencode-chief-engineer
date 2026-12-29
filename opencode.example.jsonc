@@ -1,5 +1,5 @@
 {
-  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.2.0 — Public Preview)
+  // OpenCode Chief Engineer — Portable V2 Configuration Template (v0.3.0 — Public Preview)
   //
   // IMPORTANT:
   // 1. This file is an INACTIVE reference template for OpenCode V2 (@opencode/cli 2.x: `opencode` / `opencode2`).
@@ -8,6 +8,8 @@
   //    on Windows, or ~/.config/opencode/opencode.jsonc) after backing up any files you will modify.
   // 2. No Provider, API key, or default model is pinned here. Connect and select your own models
   //    through your normal OpenCode setup. Never store secrets in committed files.
+  //    OpenCode 2.7+ enables background pre-compaction by default on your primary model to reuse KV-Cache;
+  //    advanced users may optionally set `agents.compaction.model` privately (weigh cache, context-window, and cross-vendor data-boundary tradeoffs).
   // 3. Layered evaluation & last-match-wins: OpenCode V2 evaluates global `permissions` in array order
   //    and then layers per-agent `agents.<name>.permissions` on top. Later matching rules override
   //    earlier ones — preserve intentional exceptions (e.g., `.env.example` allows after `.env` denies,
